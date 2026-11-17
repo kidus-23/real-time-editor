@@ -8,6 +8,7 @@ import LiveBlocksProvider from "@/components/LiveBlocksProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import LocaleProvider from "@/components/LocaleProvider";
 import LayoutWrapper from "@/components/LayoutWrapper";
+import FirebaseGate from "@/components/FirebaseGate";
 import { ZenModeProvider } from "@/contexts/ZenModeContext";
 import { PHProvider } from "@/components/PHProvider";
 import { PostHogUserIdentify } from "@/components/PostHogUserIdentify";
@@ -53,7 +54,9 @@ export default async function RootLayout({
                 <LocaleProvider locale={locale} dictionary={dictionary}>
                   <ZenModeProvider>
                     <LayoutWrapper>
-                      {children}
+                      <FirebaseGate>
+                        {children}
+                      </FirebaseGate>
                     </LayoutWrapper>
                     <Toaster position="top-center" />
                   </ZenModeProvider>

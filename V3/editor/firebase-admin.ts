@@ -1,4 +1,5 @@
 import { App, cert, getApp, getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { Firestore, getFirestore } from "firebase-admin/firestore";
 
 // Lazy initialization: importing this module must never throw at build
@@ -48,3 +49,15 @@ export const adminDB: Firestore = new Proxy({} as Firestore, {
         return typeof value === "function" ? value.bind(instance) : value;
     },
 });
+
+// Clerk -> Firebase Auth bridge: the UID is the Clerk user's email, echoed
+// into the token's `email` claim. firestore.rules derives both the caller's
+// identity (request.auth.uid) and the membership lookup path from that
+// format — keep them in sync. Requires the service account credential
+// (cert(...)) so the SDK can sign the token.
+export async function createFirebaseCustomToken(
+    email: string
+): Promise<string> {
+    const adminAuth = getAuth(getAdminApp());
+    return adminAuth.createCustomToken(email, { email });
+}

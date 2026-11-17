@@ -12,7 +12,19 @@ function useOwner() {
     const room = useRoom();
     const [isOwner, setIsOwner] = useState(false);
     const [userInRoom] = useCollection(
-        user && query(collectionGroup(db, "rooms"), where("roomId", "==", room.id))
+        user &&
+            query(
+                collectionGroup(db, "rooms"),
+                where("roomId", "==", room.id),
+                // Rules require the query itself to pin resource.data.userId
+                // (rules are not filters); this is also all the ownership
+                // check below needs — the caller's own membership doc.
+                where(
+                    "userId",
+                    "==",
+                    user.emailAddresses[0].emailAddress
+                )
+            )
     );
 
     useEffect(() => {

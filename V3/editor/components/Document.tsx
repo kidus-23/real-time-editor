@@ -307,7 +307,9 @@ function Document({
             content: lastSavedContent,
             title: lastSavedTitle,
             timestamp: Timestamp.now(),
-            userId: user.id,
+            // Must match request.auth.uid under firestore.rules (the
+            // Clerk->Firebase bridge mints the token with uid = email).
+            userId: user.emailAddresses[0].emailAddress,
             userName: user.fullName || user.username || user.id,
           });
 

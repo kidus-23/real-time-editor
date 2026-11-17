@@ -4,175 +4,187 @@ rules_version = '2';
 // Cloud Firestore Security Rules — Real Time Editor (real-time-editor-8824b)
 // =================================================================
 //
-// WHY THESE RULES LOOK THE WAY THEY DO
-// ------------------------------------
-// This app authenticates users with Clerk and does realtime collab with
-// Liveblocks. The Firebase Web SDK is used directly from the browser, but the
-// browser NEVER signs in to Firebase Auth (firebase/auth is not imported
-// anywhere in the codebase). Therefore `request.auth` is null for every client
-// request, and security rules CANNOT verify who the user is.
+// IDENTITY MODEL (the Clerk -> Firebase Auth bridge)
+// --------------------------------------------------
+// The app authenticates users with Clerk and does realtime collab with
+// Liveblocks. The Firebase Web SDK runs in the browser, and the browser
+// signs in to Firebase Auth ONCE per session via a custom token minted by
+// /api/firebase-auth (Clerk-gated, Admin SDK createCustomToken) and
+// exchanged by components/FirebaseGate.tsx. The custom token's uid — and
+// therefore request.auth.uid — is the Clerk user's EMAIL, echoed into the
+// token's `email` claim. Keep that format in sync with firebase-admin.ts.
 //
-// Access control today lives in two places that bypass these rules:
-//   * Next.js server actions (Admin SDK) — create/delete documents, comments
-//     CRUD, room membership, content updates, tag generation, version restore.
-//   * Liveblocks room permissions — who can join a room.
+// Every client Firestore request therefore carries a verified identity, and
+// the rules below can finally enforce *who* may do what:
+//   * documents (and their comments/versions) are readable only by room
+//     members — `users/{email}/rooms/{roomId}` is the server-managed
+//     membership table (writes are Admin SDK only).
+//   * the browser's writes must carry its own identity (userId == email).
+//   * collection-group reads are scoped by query filters that pin the rule
+//     (rules are NOT filters — every client query below has a matching
+//     disjunct, which is why some queries carry a where('userId', ...) they
+//     didn't structurally need).
 //
-// Until a Clerk -> Firebase custom-token bridge exists (see "NEXT STEP" at the
-// bottom), rules can only enforce: which paths the browser may touch, which
-// fields it may change, and the shape/size of the data it writes. It cannot
-// enforce *who* is writing. Read access below is therefore necessarily public
-// for the paths the app reads; the browser cannot function otherwise.
-//
-// WHAT THIS BUYS (vs. the test-mode rules it replaces):
-//   * The whole database is no longer open — only the 5 paths below.
-//   * The browser can no longer: create or delete documents, write document
-//     content, write comments, or edit/delete existing versions and messages.
-//   * Field, type and size validation on everything the browser can write.
-//
-// KNOWN LEAK (documented, not hidden):
-//   * Every document's full content is publicly readable by anyone holding the
-//     public API key, if they can discover a roomId.
-//   * `users/{email}/rooms/{roomId}` must be publicly readable because two
-//     collection-group queries need it (see below). That exposes room
-//     membership, i.e. emails. The Clerk/Firebase-auth bridge is the fix.
+// Server actions (Admin SDK) bypass these rules entirely; their own
+// authorization lives in actions/roomAuth.ts (requireRoomAccess).
 //
 // =================================================================
 // Assumed Data Model
 // =================================================================
 //
 // documents/{roomId}                       — created/deleted by server actions
-//   title:     string  (<= 1000 chars)     - client may change
-//   tags:      list    (<= 50 items)       - client may change
+//   title:     string  (<= 1000 chars)     - members may change
+//   tags:      list    (<= 50 items)       - members may change
 //   content:   string                      - server actions only
 //   createdAt: timestamp                   - server actions only (immutable)
 //   lastOpened: timestamp                  - server actions only
 //
-// documents/{roomId}/comments/{commentId}  — fully server-managed; client reads only
+// documents/{roomId}/comments/{commentId}  — fully server-managed; members read only
 //   resolved:  bool, createdAt: timestamp, userId/userName: string, ...
 //
 // documents/{roomId}/versions/{versionId}  — client autosnapshot every 5 min
 //                                            + 7-day cleanup; server also writes
 //   content:  string  (<= 1,000,000 chars) - markdown snapshot
 //   title:    string  (<= 1000 chars)
-//   timestamp: timestamp                  - client Timestamp.now()
-//   userId:   string  (<= 128 chars)       - Clerk user id
+//   timestamp: timestamp                   - client Timestamp.now()
+//   userId:   string  (= author email)     - must equal request.auth.uid
 //   userName: string  (<= 200 chars)
 //
-// teamChats/{roomId}/messages/{messageId}  — client creates + reads
+// teamChats/{roomId}/messages/{messageId}  — members create + read
 //   content:    string (<= 5000 chars)
-//   userId:     string (<= 200 chars)
+//   userId:     string (= author email)    - must equal request.auth.uid
 //   userName:   string (<= 200 chars)
 //   userAvatar: string (<= 500 chars)      - image URL
 //   timestamp:  timestamp                  - serverTimestamp()
 //
 // users/{email}/rooms/{roomId}             — server-managed membership
 //   userId:   string (email), role: string, roomId: string, createdAt/lastOpened
-//   Read MUST be public: `useOwner` (roomId == filter) and the dashboard search
-//   (userId == filter) are collection-group queries that identity-less rules
-//   cannot scope to the caller.
 //
 // =================================================================
-// Helper validators
-// =================================================================
-
-// document title: required non-empty string, sane length
-function validTitle() {
-  return request.resource.data.title is string &&
-         request.resource.data.title.size() > 0 &&
-         request.resource.data.title.size() <= 1000;
-}
-
-// tags: bounded list. (Rules cannot iterate list elements to type-check them;
-// the element-level guarantee comes from the app, the size cap prevents abuse.)
-function validTags() {
-  return request.resource.data.tags is list &&
-         request.resource.data.tags.size() <= 50;
-}
-
-// which fields a browser update on documents/{roomId} is allowed to touch
-function docUpdateTouches(field) {
-  return request.resource.data.diff(resource.data).affectedKeys().hasAny([field]);
-}
-
-function validDocumentUpdate() {
-  return request.resource.data.diff(resource.data).affectedKeys()
-           .hasOnly(['title', 'tags']) &&
-         (!docUpdateTouches('title') || validTitle()) &&
-         (!docUpdateTouches('tags') || validTags());
-}
-
-// version snapshot written by the autosave effect
-function validVersion() {
-  return request.resource.data.keys()
-           .hasOnly(['content', 'title', 'timestamp', 'userId', 'userName']) &&
-         request.resource.data.content is string &&
-         request.resource.data.content.size() > 0 &&
-         request.resource.data.content.size() <= 1000000 &&
-         request.resource.data.title is string &&
-         request.resource.data.title.size() <= 1000 &&
-         request.resource.data.timestamp is timestamp &&
-         request.resource.data.userId is string &&
-         request.resource.data.userId.size() > 0 &&
-         request.resource.data.userId.size() <= 128 &&
-         request.resource.data.userName is string &&
-         request.resource.data.userName.size() <= 200;
-}
-
-// chat message written from the Chatbar
-function validChatMessage() {
-  return request.resource.data.keys()
-           .hasOnly(['content', 'userId', 'userName', 'userAvatar', 'timestamp']) &&
-         request.resource.data.content is string &&
-         request.resource.data.content.size() > 0 &&
-         request.resource.data.content.size() <= 5000 &&
-         request.resource.data.userId is string &&
-         request.resource.data.userId.size() > 0 &&
-         request.resource.data.userId.size() <= 200 &&
-         request.resource.data.userName is string &&
-         request.resource.data.userName.size() <= 200 &&
-         request.resource.data.userAvatar is string &&
-         request.resource.data.userAvatar.size() <= 500 &&
-         request.resource.data.timestamp is timestamp;
-}
-
-// =================================================================
-// Rules
+// Identity + membership helpers
 // =================================================================
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Caller identity: the Clerk email (custom-token uid + email claim,
+    // minted by /api/firebase-auth). Never mint tokens with a different
+    // uid format without updating these rules.
+    function callerEmail() {
+      return request.auth.token.email;
+    }
+
+    // The caller holds a membership doc for roomId. This is the single
+    // source of truth for "can touch this room's data".
+    function isMember(roomId) {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/users/$(callerEmail())/rooms/$(roomId));
+    }
+
+    // =================================================================
+    // Field validators
+    // =================================================================
+
+    // document title: required non-empty string, sane length
+    function validTitle() {
+      return request.resource.data.title is string &&
+             request.resource.data.title.size() > 0 &&
+             request.resource.data.title.size() <= 1000;
+    }
+
+    // tags: bounded list. (Rules cannot iterate list elements to type-check them;
+    // the element-level guarantee comes from the app, the size cap prevents abuse.)
+    function validTags() {
+      return request.resource.data.tags is list &&
+             request.resource.data.tags.size() <= 50;
+    }
+
+    // which fields a browser update on documents/{roomId} is allowed to touch
+    function docUpdateTouches(field) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny([field]);
+    }
+
+    function validDocumentUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['title', 'tags']) &&
+             (!docUpdateTouches('title') || validTitle()) &&
+             (!docUpdateTouches('tags') || validTags());
+    }
+
+    // version snapshot written by the autosave effect
+    function validVersion() {
+      return request.resource.data.keys()
+               .hasOnly(['content', 'title', 'timestamp', 'userId', 'userName']) &&
+             request.resource.data.content is string &&
+             request.resource.data.content.size() > 0 &&
+             request.resource.data.content.size() <= 1000000 &&
+             request.resource.data.title is string &&
+             request.resource.data.title.size() <= 1000 &&
+             request.resource.data.timestamp is timestamp &&
+             request.resource.data.userId is string &&
+             request.resource.data.userId.size() > 0 &&
+             request.resource.data.userId.size() <= 128 &&
+             request.resource.data.userName is string &&
+             request.resource.data.userName.size() <= 200;
+    }
+
+    // chat message written from the Chatbar
+    function validChatMessage() {
+      return request.resource.data.keys()
+               .hasOnly(['content', 'userId', 'userName', 'userAvatar', 'timestamp']) &&
+             request.resource.data.content is string &&
+             request.resource.data.content.size() > 0 &&
+             request.resource.data.content.size() <= 5000 &&
+             request.resource.data.userId is string &&
+             request.resource.data.userId.size() > 0 &&
+             request.resource.data.userId.size() <= 200 &&
+             request.resource.data.userName is string &&
+             request.resource.data.userName.size() <= 200 &&
+             request.resource.data.userAvatar is string &&
+             request.resource.data.userAvatar.size() <= 500 &&
+             request.resource.data.timestamp is timestamp;
+    }
+
+    // =================================================================
+    // Rules
+    // =================================================================
+
     // -------------------------------------------------------------
     // documents/{roomId}
     // -------------------------------------------------------------
     match /documents/{roomId} {
-      // Read: public (editor loads the live doc; breadcrumbs, search, sidebar,
-      // version history and the knowledge graph all read it). No identity to
-      // scope this to room members yet.
-      allow read: if true;
+      // Read: room members only (editor, breadcrumbs, dashboard cards,
+      // search, version history, knowledge graph — every reader is a member).
+      allow get, list: if isMember(roomId);
 
-      // Update: the browser only ever changes title and tags (title form,
-      // add/remove tag, AI tag generation). Content and membership are server
-      // actions; locking this stops a visitor from rewriting document bodies.
-      allow update: if validDocumentUpdate();
+      // Update: members may change only title and tags (title form,
+      // add/remove tag, AI tag generation). Content and membership are
+      // server actions.
+      allow update: if isMember(roomId) && validDocumentUpdate();
 
       // Create / delete: server actions only.
       allow create, delete: if false;
 
-      // Comments: created/resolved/deleted by server actions. Browser reads.
+      // Comments: created/resolved/deleted by server actions. Members read.
       match /comments/{commentId} {
-        allow read: if true;
+        allow get, list: if isMember(roomId);
         allow write: if false;
       }
 
-      // Versions: browser autosaves a snapshot every 5 minutes and prunes
-      // versions older than 7 days. Restores are server actions, so no update.
-      // Deletion is only permitted once the snapshot is actually older than
-      // 7 days, so the browser cannot wipe a room's recent history.
+      // Versions: members read; the browser autosaves snapshots and prunes
+      // versions older than 7 days. A member may only write snapshots under
+      // its own identity, and may only delete snapshots that are actually
+      // older than 7 days (cannot wipe a room's recent history).
       match /versions/{versionId} {
-        allow read: if true;
-        allow create: if validVersion();
-        allow delete: if request.time > resource.data.timestamp + duration.value(604800, 's');
+        allow get, list: if isMember(roomId);
+        allow create: if isMember(roomId) && validVersion() &&
+                      request.resource.data.userId == callerEmail();
+        allow delete: if isMember(roomId) &&
+                      request.time > resource.data.timestamp + duration.value(604800, 's');
         allow update: if false;
       }
     }
@@ -181,26 +193,48 @@ service cloud.firestore {
     // teamChats/{roomId}/messages/{messageId}
     // -------------------------------------------------------------
     match /teamChats/{roomId}/messages/{messageId} {
-      allow read: if true;
-      allow create: if validChatMessage();
+      allow get, list: if isMember(roomId);
+      // Members may only send messages under their own identity.
+      allow create: if isMember(roomId) && validChatMessage() &&
+                    request.resource.data.userId == callerEmail();
       allow update, delete: if false;
     }
 
     // -------------------------------------------------------------
-    // users/{email}/rooms/{roomId}  (+ collection-group equivalent)
+    // users/{userEmail}/rooms/{roomId}  (+ collection-group equivalent)
     // Membership docs. Written by server actions (create, invite, remove).
+    //
+    // Read is the three-disjunct form; each disjunct makes one real client
+    // query provable (rules are not filters — a query is only allowed if
+    // the rule is guaranteed for everything it might return):
+    //   1. userEmail == callerEmail()      → direct own-collection reads
+    //      (KnowledgeGraph, which filters userId == me)
+    //   2. resource.data.userId == callerEmail() → collection-group queries
+    //      with where('userId','==', me): Sidebar, dashboard cards,
+    //      HomePage search, SearchDialog, useOwner
+    //   3. isMember(roomId) → collection-group queries with
+    //      where('roomId','==', X): ManageUsers roster (the caller is a
+    //      member of X by construction — it's the room they are viewing)
     // -------------------------------------------------------------
-    match /users/{email}/rooms/{roomId} {
-      allow read: if true;
+    match /users/{userEmail}/rooms/{roomId} {
+      allow get, list: if signedIn() && (
+        userEmail == callerEmail() ||
+        resource.data.userId == callerEmail() ||
+        isMember(roomId)
+      );
       allow write: if false;
     }
 
-    // Same path reached through collection-group queries, which need the
-    // recursive wildcard to be covered at all (rules_version = '2'):
-    //   * useOwner:    collectionGroup('rooms').where('roomId','==', room.id)
-    //   * dashboard:   collectionGroup('rooms').where('userId','==', myEmail)
+    // Collection-group coverage for rules_version = '2': queries over
+    // collectionGroup('rooms') are also evaluated against this recursive
+    // match. Same conditions as the specific rule above (minus the
+    // userEmail disjunct, which has no variable here — the userId-based
+    // one covers the same callers).
     match /{path=**}/rooms/{roomId} {
-      allow read: if true;
+      allow get, list: if signedIn() && (
+        resource.data.userId == callerEmail() ||
+        isMember(roomId)
+      );
       allow write: if false;
     }
 
@@ -211,14 +245,11 @@ service cloud.firestore {
 }
 
 // =================================================================
-// NEXT STEP (the real fix)
+// DEPLOYMENT ORDER (do not skip)
 // =================================================================
-// Bridge Clerk to Firebase Auth: a server action verifies the Clerk session
-// and returns admin.createCustomToken(sessionClaims.email); the client calls
-// signInWithCustomToken() once on boot. Then:
-//   * replace `read: if true` with membership checks against
-//     users/{email}/rooms/{roomId}
-//   * make the browser's writes carry request.auth.uid and validate it
-//   * scope collectionGroup('rooms') reads with resource.data.userId == request.auth.uid
-//     (useOwner's query must add where('userId','==', myEmail) to stay legal)
+// These rules REQUIRE the authenticated client (FirebaseGate). Deploy the
+// Next.js client FIRST (push → Vercel), verify a user can open a document,
+// and ONLY THEN run `firebase deploy --only firestore:rules`. Deploying
+// these rules before the new client is live breaks every production read
+// (the old client never signs in to Firebase Auth).
 // =================================================================
