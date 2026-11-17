@@ -46,7 +46,14 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
   };
 
   const handleOpenInBrowser = () => {
-    window.open(url, "_blank", "noopener,noreferrer");
+    // Scheme check at open time, not just at insert time: block props are
+    // collaborator-mutable after insert, so a javascript: URL can be planted
+    // post-insert.
+    if (isValidUrl(url)) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    } else {
+      toast.error("This link cannot be opened");
+    }
     setShowContextMenu(false);
   };
 
@@ -138,7 +145,7 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
           <div className="flex items-center gap-2 flex-1 min-w-0">
             <ExternalLink className="h-4 w-4 text-gray-400 flex-shrink-0" />
             <a
-              href={url}
+              href={isValidUrl(url) ? url : undefined}
               target="_blank"
               rel="noopener noreferrer"
               className="text-blue-600 dark:text-blue-400 hover:underline truncate text-sm"
@@ -359,7 +366,7 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
   // Render article/website preview
   return (
     <a
-      href={url}
+      href={isValidUrl(url) ? url : undefined}
       target="_blank"
       rel="noopener noreferrer"
       className="block border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden my-2 bg-white dark:bg-gray-800/50 hover:border-gray-300 dark:hover:border-gray-600 transition-colors group no-underline"

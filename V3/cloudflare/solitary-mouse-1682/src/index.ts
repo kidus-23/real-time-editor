@@ -5,6 +5,9 @@ import { cors } from "hono/cors";
 type Bindings = {
   Open_AI_KEY: string;
   AI: any;
+  // Server-only secret: set via `wrangler secret put PROXY_SECRET`.
+  // The Next.js /api/worker/* proxy routes send it as x-ken-proxy-secret.
+  PROXY_SECRET: string;
 };
 
 const app = new Hono<{ Bindings: Bindings }>();
@@ -20,6 +23,22 @@ app.use(
     credentials: true,
   })
 );
+
+// Internal-call gate: every endpoint here burns paid AI quota (Workers AI
+// and the configured OpenAI key), so the worker must only accept requests
+// from the Next.js server's /api/worker/* proxy routes, which attach the
+// server-only secret. Direct browser/scripted calls are rejected. Fails
+// closed when the secret binding isn't configured yet.
+app.use("*", async (c, next) => {
+  if (c.req.method === "OPTIONS") {
+    return next();
+  }
+  const expected = c.env.PROXY_SECRET;
+  if (!expected || c.req.header("x-ken-proxy-secret") !== expected) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  await next();
+});
 
 app.post('/translateDocument', async (c) => {
   try {

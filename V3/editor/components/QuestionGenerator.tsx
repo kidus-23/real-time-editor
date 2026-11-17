@@ -101,7 +101,7 @@ function QuestionGenerator({ editor }: QuestionGeneratorProps) {
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
           res = await fetch(
-            `${process.env.NEXT_PUBLIC_BASE_URL}/generateQuestions`,
+            "/api/worker/generateQuestions",
             {
               method: "POST",
               headers: {
@@ -175,7 +175,7 @@ function QuestionGenerator({ editor }: QuestionGeneratorProps) {
         .slice(0, 1000);
 
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_BASE_URL}/evaluateAnswer`,
+        "/api/worker/evaluateAnswer",
         {
           method: "POST",
           headers: {

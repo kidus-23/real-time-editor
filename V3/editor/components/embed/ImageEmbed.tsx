@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { createReactBlockSpec } from "@blocknote/react";
 import { ExternalLink, Copy, Loader2, Image as ImageIcon } from "lucide-react";
 import { toast } from "sonner";
+import { isValidUrl } from "@/lib/linkPreview";
 
 // Define the props type for the image embed block
 type ImageEmbedPropsType = {
@@ -172,10 +173,17 @@ const ImageEmbedComponent = ({ block, editor }: ImageEmbedProps) => {
 
   const handleOpenInBrowser = () => {
     if (url.startsWith("data:")) {
-      // For data URLs, open in new tab via blob URL
+      // For data URLs, open in new tab via blob URL — but only once we've
+      // confirmed the blob is actually an image. A data:text/html URL turned
+      // into a blob: URL would execute script in this app's origin (blob:
+      // URLs inherit the origin).
       fetch(url)
         .then((res) => res.blob())
         .then((blob) => {
+          if (!blob.type.startsWith("image/")) {
+            toast.error("Cannot open non-image data URLs");
+            return;
+          }
           const blobUrl = URL.createObjectURL(blob);
           window.open(blobUrl, "_blank", "noopener,noreferrer");
         })
@@ -183,8 +191,13 @@ const ImageEmbedComponent = ({ block, editor }: ImageEmbedProps) => {
           console.error("Failed to open data URL:", err);
           toast.error("Cannot open local image in browser");
         });
-    } else {
+    } else if (isValidUrl(url)) {
+      // Scheme check at open time, not just at insert time: block props are
+      // collaborator-mutable after insert (multiplayer sync, version restore,
+      // JSON import), so a javascript: URL can be planted post-insert.
       window.open(url, "_blank", "noopener,noreferrer");
+    } else {
+      toast.error("This link cannot be opened");
     }
     setShowContextMenu(false);
   };

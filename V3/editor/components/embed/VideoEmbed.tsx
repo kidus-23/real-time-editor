@@ -7,6 +7,7 @@ import {
   Copy,
 } from "lucide-react";
 import { toast } from "sonner";
+import { isValidUrl } from "@/lib/linkPreview";
 
 interface VideoEmbedProps {
   block: {
@@ -43,7 +44,14 @@ const VideoEmbedComponent = ({ block }: VideoEmbedProps) => {
   };
 
   const handleOpenInBrowser = () => {
-    window.open(url, "_blank", "noopener,noreferrer");
+    // Scheme check at open time, not just at insert time: block props are
+    // collaborator-mutable after insert (multiplayer sync, version restore,
+    // JSON import), so a javascript: URL can be planted post-insert.
+    if (isValidUrl(url)) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    } else {
+      toast.error("This link cannot be opened");
+    }
     setShowContextMenu(false);
   };
 
