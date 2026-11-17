@@ -128,7 +128,13 @@ const VideoEmbedComponent = ({ block }: VideoEmbedProps) => {
     embedUrl = `https://player.vimeo.com/video/${vimeoId}`;
   }
 
-  if (error || !url) {
+  // Only http(s) URLs may reach the iframe sink (block props are
+  // collaborator-mutable, so a javascript:/data: URL can be planted
+  // post-insert). Non-YT/Vimeo https framing remains possible (F12 residual:
+  // clickjacking framing — bounded by CSP frame-src once enforced).
+  const safeEmbedUrl = isValidUrl(embedUrl) ? embedUrl : null;
+
+  if (error || !url || !safeEmbedUrl) {
     return (
       <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 my-2 bg-gray-50 dark:bg-gray-800/50">
         <div className="text-center text-gray-500 dark:text-gray-400 text-sm">

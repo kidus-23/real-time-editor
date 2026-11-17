@@ -50,6 +50,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useTranslation } from "@/hooks/useTranslation";
 import APIKeySettings from "@/components/APIKeySettings";
+import { getUserAPIKeysSync } from "@/lib/useUserAPIKeys";
 import ReactMarkdown from "react-markdown";
 
 // Build model categories from AI_MODELS to ensure UI only shows supported models
@@ -296,18 +297,8 @@ function Chatbar({ className = "" }: { className?: string }) {
         }
       }
 
-      // Get user's API keys from localStorage
-      let userApiKeys: Record<string, string> = {};
-      if (typeof window !== "undefined") {
-        const stored = localStorage.getItem("user-api-keys");
-        if (stored) {
-          try {
-            userApiKeys = JSON.parse(stored);
-          } catch (e) {
-            console.error("Failed to parse API keys:", e);
-          }
-        }
-      }
+      // Get user's API keys from their per-user localStorage store
+      const userApiKeys: Record<string, string> = { ...getUserAPIKeysSync(user?.id) };
 
       const response = await fetch("/api/chat", {
         method: "POST",

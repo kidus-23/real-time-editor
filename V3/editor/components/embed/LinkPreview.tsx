@@ -33,6 +33,16 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
 
   const url = block?.props?.url || '';
 
+  // The metadata comes from the server's unfurl of an arbitrary page — its
+  // fields are attacker-influenceable, so only http(s) URLs from it may
+  // reach the iframe/img sinks.
+  const safeEmbedUrl =
+    metadata?.embedUrl && isValidUrl(metadata.embedUrl) ? metadata.embedUrl : undefined;
+  const safeImage =
+    metadata?.image && isValidUrl(metadata.image) ? metadata.image : undefined;
+  const safeFavicon =
+    metadata?.favicon && isValidUrl(metadata.favicon) ? metadata.favicon : undefined;
+
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     setContextMenuPosition({ x: e.clientX, y: e.clientY });
@@ -174,7 +184,7 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
   }
 
   // Render YouTube video embed
-  if (metadata.type === "video" && metadata.embedUrl) {
+  if (metadata.type === "video" && safeEmbedUrl) {
     return (
       <div
         ref={containerRef}
@@ -223,7 +233,7 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
 
         <div className="aspect-video w-full bg-black">
           <iframe
-            src={metadata.embedUrl}
+            src={safeEmbedUrl}
             className="w-full h-full"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
@@ -267,7 +277,7 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
   }
 
   // Render image preview
-  if (metadata.type === "image" || (metadata.image && !metadata.title)) {
+  if (metadata.type === "image" || (safeImage && !metadata.title)) {
     return (
       <div
         ref={containerRef}
@@ -317,7 +327,7 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
         <div className="relative bg-gray-100 dark:bg-gray-900">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={metadata.image || url}
+            src={safeImage || url}
             alt={metadata.title || "Image preview"}
             className="w-full h-auto max-h-96 object-contain"
             onError={(e) => {
@@ -373,11 +383,11 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
       onContextMenu={handleContextMenu}
     >
       <div className="flex">
-        {metadata.image && (
+        {metadata.image && safeImage && (
           <div className="w-48 flex-shrink-0 bg-gray-100 dark:bg-gray-900">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={metadata.image}
+              src={safeImage}
               alt={metadata.title || "Preview"}
               className="w-full h-full object-cover"
               onError={(e) => {
@@ -400,10 +410,10 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
                 </p>
               )}
               <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-500">
-                {metadata.favicon && (
+                {safeFavicon && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={metadata.favicon}
+                    src={safeFavicon}
                     alt=""
                     className="w-4 h-4"
                     onError={(e) => {

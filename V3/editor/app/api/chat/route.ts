@@ -19,6 +19,17 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Missing messages array in request' }, { status: 400 });
         }
 
+        // Size caps (CWE-400): bound the request that gets forwarded to the
+        // paid upstream calls.
+        if (messages.length > 50) {
+            return NextResponse.json({ error: 'Too many messages in request' }, { status: 413 });
+        }
+        for (const m of messages) {
+            if (!m || typeof m.content !== 'string' || m.content.length > 100_000) {
+                return NextResponse.json({ error: 'Message content too large' }, { status: 413 });
+            }
+        }
+
         // If document context is provided, add it to the messages.
         // Document content is untrusted user input (other collaborators can edit
         // it), so it goes in a *user*-role message — never a system message — and
@@ -48,20 +59,24 @@ export async function POST(req: NextRequest) {
         // Use user's API keys object if provided
         const userKeys = userApiKeys || null
 
+        // BYOK only (CWE-770): the server's own keys are never used as an
+        // automatic fallback — that let any authenticated user burn the
+        // operator's paid quota. Users must supply their own key in Settings.
         // If model belongs to Gemini group, use GoogleGenerativeAI and gemini key
         if (Object.keys(AI_MODELS.GEMINI).includes(model)) {
-            // Try user's API key first, fall back to environment variable
-            const geminiKey = userKeys?.gemini || process.env.GOOGLE_AI_API_KEY;
+            const geminiKey = userKeys?.gemini;
             if (!geminiKey) {
-                return NextResponse.json({ 
-                    error: 'No Gemini API key found. Please add your API key in settings or contact the administrator.' 
+                return NextResponse.json({
+                    error: 'No Gemini API key found. Add your own key in Settings → API Keys to use chat.'
                 }, { status: 401 });
             }
 
             try {
                 const genAI = new GoogleGenerativeAI(geminiKey);
                 const genModel = genAI.getGenerativeModel({ model: model });
-                const prompt = chatMessages.map(m => `${m.role}: ${m.content}`).join('\n');
+                // Same role normalization as the OpenRouter path below: client
+                // 'system' roles must never pass through into the prompt text.
+                const prompt = chatMessages.map(m => `${m.role === 'assistant' ? 'assistant' : 'user'}: ${m.content}`).join('\n');
                 const result = await genModel.generateContent(prompt);
                 const responseText = await (await result.response).text();
 
@@ -71,19 +86,19 @@ export async function POST(req: NextRequest) {
                     usage: { total_tokens: 0 } // Gemini doesn't provide token counts yet
                 });
             } catch (error: unknown) {
-                const errorMessage = error instanceof Error ? error.message : 'Failed to get response from Gemini API';
                 console.error('Gemini API Error:', error);
-                throw new Error(errorMessage);
+                // Log details server-side only; never reflect raw error messages.
+                throw new Error('Failed to get response from Gemini API');
             }
         }
 
         // Otherwise assume OpenRouter-compatible (OpenAI-like) usage
-        // Try user's API key first, fall back to environment variable
-        const openrouterKey = userKeys?.openrouter || process.env.OPENROUTER_API_KEY;
+        // BYOK only (CWE-770): no automatic server-key fallback.
+        const openrouterKey = userKeys?.openrouter;
 
         if (!openrouterKey) {
             return NextResponse.json(
-                { error: 'No OpenRouter API key found. Please add your API key in settings or contact the administrator.' },
+                { error: 'No OpenRouter API key found. Add your own key in Settings → API Keys to use chat.' },
                 { status: 401 }
             );
         }
@@ -121,11 +136,14 @@ export async function POST(req: NextRequest) {
                 parsed = null
             }
 
-            // Look for common error shapes
-            const message = parsed?.message || parsed?.error?.message || parsed?.detail || bodyText || `HTTP ${response.status}`
+            // Look for common error shapes. Bound the reflected message —
+            // it's the upstream provider's own message (useful for bad-key
+            // UX), never our own infrastructure details. Returned directly so
+            // the final catch stays fully generic.
+            const message = (parsed?.message || parsed?.error?.message || parsed?.detail || `Upstream API error (HTTP ${response.status})`).slice(0, 300)
 
             console.error('Upstream API error', { status: response.status, body: parsed ?? bodyText })
-            throw new Error(message || 'Failed to get response from upstream API')
+            return NextResponse.json({ error: message }, { status: response.status })
         }
 
         // Parse success body (may still be non-JSON; handle gracefully).
@@ -155,10 +173,10 @@ export async function POST(req: NextRequest) {
             usage: data.usage
         });
     } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'An error occurred while processing your request';
         console.error('Chat Error:', error);
+        // Log details server-side only; never reflect raw error messages.
         return NextResponse.json(
-            { error: errorMessage },
+            { error: 'An error occurred while processing your request' },
             { status: 500 }
         );
     }

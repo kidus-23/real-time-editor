@@ -70,8 +70,9 @@ export async function POST(req: NextRequest) {
         }
     } catch (error) {
         console.error("Liveblocks auth error:", error);
+        // Log details server-side only; never reflect raw error messages.
         return NextResponse.json(
-            { message: "Authentication failed", error: error instanceof Error ? error.message : "Unknown error" },
+            { message: "Authentication failed" },
             { status: 500 }
         );
     }

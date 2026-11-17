@@ -1,26 +1,11 @@
 // lib/apiKeys.ts
-export interface UserAPIKeys {
-    openrouter?: string
-    gemini?: string
-    cloudflare?: string
-}
+import { readStoredKeys, type UserAPIKeys } from "./useUserAPIKeys";
 
-export function getUserAPIKeys(): UserAPIKeys {
-    if (typeof window === 'undefined') return {}
+export type { UserAPIKeys };
 
-    try {
-        const stored = localStorage.getItem('user-api-keys')
-        if (stored) {
-            return JSON.parse(stored)
-        }
-    } catch (e) {
-        console.error('Failed to parse user API keys:', e)
-    }
-
-    return {}
-}
-
-export function hasUserAPIKey(provider: keyof UserAPIKeys): boolean {
-    const keys = getUserAPIKeys()
-    return !!(keys[provider] && keys[provider]!.length > 0)
+// Delegates to the per-user-scoped storage in useUserAPIKeys — the old
+// unscoped 'user-api-keys' key leaked keys across accounts on shared
+// browsers and is removed on every read there.
+export function getUserAPIKeys(userId?: string | null): UserAPIKeys {
+    return readStoredKeys(userId);
 }

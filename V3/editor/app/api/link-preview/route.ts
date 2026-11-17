@@ -7,8 +7,10 @@ import { auth } from "@clerk/nextjs/server";
 // Handles the practical bypasses: trailing-dot FQDNs (localhost.),
 // numeric IPv4 encodings (decimal 2130706433, octal 0177.0.0.1, hex 0x7f.0.0.1
 // — all of which can encode 127.0.0.1 or 169.254.169.254), and IPv6 zone ids.
-// Known accepted limitations (documented, can't be fixed at this layer):
-// unfurl() follows redirects to arbitrary hosts, and DNS-rebinding TOCTOU.
+// Redirect following is disabled below (unfurl's `follow: 0`), so the
+// previously documented redirect-to-arbitrary-host bypass is closed. Known
+// accepted limitation (documented, can't be fixed at this layer): DNS
+// rebinding TOCTOU between hostname validation and the actual fetch.
 function isBlockedHost(hostname: string): boolean {
     let host = hostname.toLowerCase();
 
@@ -98,8 +100,16 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Fetch metadata using unfurl
-        const metadata = await unfurl(url);
+        // Fetch metadata using unfurl.
+        // follow: 0 — refuse redirects entirely, so a public URL can't bounce
+        // the server-side fetch to an internal host (short links simply fail
+        // and the client falls back to basic metadata).
+        // size + timeout — bound the outbound response read.
+        const metadata = await unfurl(url, {
+            follow: 0,
+            size: 2_000_000,
+            timeout: 10_000,
+        });
 
         // Extract relevant metadata
         const response = {

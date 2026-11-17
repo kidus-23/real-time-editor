@@ -12,8 +12,17 @@ export async function POST(req: NextRequest) {
 
         const { prompt, userApiKey } = await req.json();
 
-        // Use user's API key if provided, otherwise fall back to environment variable
-        const apiKey = userApiKey || process.env.GOOGLE_AI_API_KEY;
+        // Size cap (CWE-400): bound the string forwarded to the paid AI call.
+        if (typeof prompt !== "string" || prompt.length === 0 || prompt.length > 100_000) {
+            return NextResponse.json(
+                { error: "Invalid prompt" },
+                { status: 400 }
+            );
+        }
+
+        // BYOK only (CWE-770): the server's key is never used as an
+        // automatic fallback.
+        const apiKey = userApiKey;
 
         if (!apiKey) {
             return NextResponse.json(

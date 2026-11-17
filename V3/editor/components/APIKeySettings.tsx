@@ -11,6 +11,8 @@ import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { useTranslation } from "@/hooks/useTranslation"
 import { LocaleContext } from "@/components/LocaleProvider"
+import { useUser } from "@clerk/nextjs"
+import { readStoredKeys, writeStoredKeys, clearStoredKeys, type UserAPIKeys } from "@/lib/useUserAPIKeys"
 
 interface APIKeys {
     openrouter?: string
@@ -37,28 +39,22 @@ export default function APIKeySettings({ open, onOpenChange }: APIKeySettingsPro
     const { t } = useTranslation()
     const context = useContext(LocaleContext)
     const dictionary = context?.dictionary as Dictionary
+    const { user } = useUser()
     const [apiKeys, setApiKeys] = useState<APIKeys>({})
     const [showKeys, setShowKeys] = useState<Record<string, boolean>>({})
     const [isSaving, setIsSaving] = useState(false)
 
-    // Load API keys from localStorage on mount
+    // Load API keys from per-user localStorage on mount
     useEffect(() => {
-        if (typeof window !== 'undefined') {
-            const stored = localStorage.getItem('user-api-keys')
-            if (stored) {
-                try {
-                    setApiKeys(JSON.parse(stored))
-                } catch (e) {
-                    console.error('Failed to parse stored API keys:', e)
-                }
-            }
+        if (open && user) {
+            setApiKeys(readStoredKeys(user.id))
         }
-    }, [])
+    }, [open, user?.id])
 
     const handleSave = () => {
         setIsSaving(true)
         try {
-            localStorage.setItem('user-api-keys', JSON.stringify(apiKeys))
+            writeStoredKeys(user?.id ?? null, apiKeys as UserAPIKeys)
             toast.success(t("apiKeys.toast.saved"))
             onOpenChange(false)
         } catch {
@@ -79,7 +75,7 @@ export default function APIKeySettings({ open, onOpenChange }: APIKeySettingsPro
 
     const handleClearAll = () => {
         setApiKeys({})
-        localStorage.removeItem('user-api-keys')
+        clearStoredKeys(user?.id ?? null)
         toast.success(t("apiKeys.toast.allCleared"))
     }
 
