@@ -154,7 +154,11 @@ const ImageEmbedComponent = ({ block, editor }: ImageEmbedProps) => {
         });
       } else {
         // For remote URLs
-        const response = await fetch(url);
+        // credentials: "omit" — the fetch must not carry ambient cookies
+        // (same-origin or intranet): a collaborator-planted image URL would
+        // otherwise act as a GET-CSRF against internal services with the
+        // victim's cookies attached.
+        const response = await fetch(url, { credentials: "omit" });
         if (!response.ok) {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
@@ -415,6 +419,9 @@ const ImageEmbedComponent = ({ block, editor }: ImageEmbedProps) => {
           <img
             src={url}
             alt={caption || "Image"}
+            // The URL is collaborator-controlled: don't leak the app origin
+            // to the remote host on every viewer's request.
+            referrerPolicy="no-referrer"
             className="w-full h-auto max-h-[600px] object-contain"
             onLoad={() => setLoading(false)}
             onError={() => {

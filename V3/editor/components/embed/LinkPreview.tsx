@@ -8,6 +8,7 @@ import {
   getDomainFromUrl,
   isValidUrl,
 } from "@/lib/linkPreview";
+import { isEmbeddableVideoHost } from "@/lib/embedSecurity";
 import { ExternalLink, Copy, Loader2, Image, PlayCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -38,6 +39,10 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
   // reach the iframe/img sinks.
   const safeEmbedUrl =
     metadata?.embedUrl && isValidUrl(metadata.embedUrl) ? metadata.embedUrl : undefined;
+  // F12 closure: the video frame is limited to the first-party supported
+  // providers; other video metadata falls through to the generic link card.
+  const frameUrl =
+    safeEmbedUrl && isEmbeddableVideoHost(safeEmbedUrl) ? safeEmbedUrl : undefined;
   const safeImage =
     metadata?.image && isValidUrl(metadata.image) ? metadata.image : undefined;
   const safeFavicon =
@@ -184,7 +189,7 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
   }
 
   // Render YouTube video embed
-  if (metadata.type === "video" && safeEmbedUrl) {
+  if (metadata.type === "video" && frameUrl) {
     return (
       <div
         ref={containerRef}
@@ -233,7 +238,7 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
 
         <div className="aspect-video w-full bg-black">
           <iframe
-            src={safeEmbedUrl}
+            src={frameUrl}
             className="w-full h-full"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen

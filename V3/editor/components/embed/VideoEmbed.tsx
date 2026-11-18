@@ -121,24 +121,48 @@ const VideoEmbedComponent = ({ block }: VideoEmbedProps) => {
   const youtubeId = getYouTubeId(url);
   const vimeoId = getVimeoId(url);
 
-  let embedUrl = url;
-  if (youtubeId) {
-    embedUrl = `https://www.youtube.com/embed/${youtubeId}`;
-  } else if (vimeoId) {
-    embedUrl = `https://player.vimeo.com/video/${vimeoId}`;
-  }
+  // F12 closure: only the first-party supported providers are ever framed.
+  // Arbitrary https URLs used to pass through verbatim into the iframe sink
+  // (attacker co-editor frames phishing/clickjacking pages for every
+  // viewer); anything else renders as a link card below.
+  const embedUrl = youtubeId
+    ? `https://www.youtube.com/embed/${youtubeId}`
+    : vimeoId
+      ? `https://player.vimeo.com/video/${vimeoId}`
+      : null;
 
   // Only http(s) URLs may reach the iframe sink (block props are
   // collaborator-mutable, so a javascript:/data: URL can be planted
-  // post-insert). Non-YT/Vimeo https framing remains possible (F12 residual:
-  // clickjacking framing — bounded by CSP frame-src once enforced).
-  const safeEmbedUrl = isValidUrl(embedUrl) ? embedUrl : null;
+  // post-insert).
+  const safeEmbedUrl =
+    embedUrl !== null && isValidUrl(embedUrl) ? embedUrl : null;
+  const isSafeLinkTarget = isValidUrl(url);
 
-  if (error || !url || !safeEmbedUrl) {
+  if (error || !url || !isSafeLinkTarget) {
     return (
       <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 my-2 bg-gray-50 dark:bg-gray-800/50">
         <div className="text-center text-gray-500 dark:text-gray-400 text-sm">
           Failed to load video
+        </div>
+      </div>
+    );
+  }
+
+  if (!safeEmbedUrl) {
+    // Legitimate non-embeddable video link: degrade to a link card instead
+    // of framing an arbitrary site.
+    return (
+      <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 my-2 bg-gray-50 dark:bg-gray-800/50">
+        <div className="text-center text-gray-500 dark:text-gray-400 text-sm">
+          <p>This video can&apos;t be embedded here (only YouTube and Vimeo links are embedded).</p>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            className="mt-2 inline-block text-blue-500 hover:underline"
+          >
+            Open video in a new tab
+          </a>
         </div>
       </div>
     );
@@ -192,7 +216,7 @@ const VideoEmbedComponent = ({ block }: VideoEmbedProps) => {
 
       <div className="aspect-video w-full bg-black">
         <iframe
-          src={embedUrl}
+          src={safeEmbedUrl}
           className="w-full h-full"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowFullScreen
