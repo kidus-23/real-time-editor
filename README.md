@@ -104,4 +104,4 @@ firestore.rules # security rules for Firestore
 
 ---
 
-Built by [kidus-23](https://github.com/kidus-23). License: [MIT](LICENSE).
+License: [MIT](LICENSE).
