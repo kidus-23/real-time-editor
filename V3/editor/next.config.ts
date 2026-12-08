@@ -3,6 +3,8 @@ import path from "path";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  // Don't advertise the framework/version on every response.
+  poweredByHeader: false,
   outputFileTracingRoot: path.join(__dirname, "../../"),
   images: {
     qualities: [100],
