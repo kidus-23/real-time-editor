@@ -22,6 +22,24 @@ const ALLOWED_ENDPOINTS = new Set([
 // smaller by the client components; this only bounds outright abuse).
 const MAX_BODY_LENGTH = 200_000;
 
+// The worker still spends metered Workers AI quota for translation, so
+// signed-in users get a fixed-window budget here as a second layer. This map
+// is per server instance; it is not a global billing quota.
+const RATE_WINDOW_MS = 10 * 60_000;
+const MAX_REQUESTS_PER_WINDOW = 30;
+const rateWindows = new Map<string, { start: number; count: number }>();
+
+function withinBudget(userId: string): boolean {
+    const now = Date.now();
+    const window = rateWindows.get(userId);
+    if (!window || now - window.start >= RATE_WINDOW_MS) {
+        rateWindows.set(userId, { start: now, count: 1 });
+        return true;
+    }
+    window.count += 1;
+    return window.count <= MAX_REQUESTS_PER_WINDOW;
+}
+
 export async function POST(
   req: NextRequest,
   ctx: { params: Promise<{ path: string[] }> }
@@ -32,6 +50,12 @@ export async function POST(
     const { userId } = await auth();
     if (!userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!withinBudget(userId)) {
+      return NextResponse.json(
+        { error: "Too many AI requests. Try again in a few minutes." },
+        { status: 429 }
+      );
     }
 
     const { path } = await ctx.params;
@@ -54,11 +78,34 @@ export async function POST(
       return NextResponse.json({ error: "Payload too large" }, { status: 413 });
     }
 
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(body) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+
+    const userKey = req.headers.get("x-ken-user-key")?.trim() || "";
+    // Short-answer grading is the one worker path that calls an LLM. Require
+    // the caller's own key, matching /api/chat's BYOK-only rule, so the
+    // operator's OpenAI key is never spent by a signed-in user.
+    if (
+      endpoint === "evaluateAnswer" &&
+      payload.questionType === "shortAnswer" &&
+      (!userKey || userKey.length > 256)
+    ) {
+      return NextResponse.json(
+        { error: "Add your own OpenRouter API key in Settings → API Keys to grade short answers." },
+        { status: 401 }
+      );
+    }
+
     const res = await fetch(`${workerUrl.replace(/\/+$/, "")}/${endpoint}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "x-ken-proxy-secret": secret,
+        ...(userKey && userKey.length <= 256 ? { "x-ken-user-key": userKey } : {}),
       },
       body,
     });
