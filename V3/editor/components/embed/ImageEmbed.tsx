@@ -5,6 +5,7 @@ import { createReactBlockSpec } from "@blocknote/react";
 import { ExternalLink, Copy, Loader2, Image as ImageIcon } from "lucide-react";
 import { toast } from "sonner";
 import { isValidUrl } from "@/lib/linkPreview";
+import { proxiedImageUrl } from "@/lib/imageProxy";
 
 // Define the props type for the image embed block
 type ImageEmbedPropsType = {
@@ -417,10 +418,10 @@ const ImageEmbedComponent = ({ block, editor }: ImageEmbedProps) => {
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={url}
+            src={proxiedImageUrl(url)}
             alt={caption || "Image"}
-            // The URL is collaborator-controlled: don't leak the app origin
-            // to the remote host on every viewer's request.
+            // The URL is collaborator-controlled: the same-origin proxy keeps
+            // viewer cookies and referrer away from arbitrary remote hosts.
             referrerPolicy="no-referrer"
             className="w-full h-auto max-h-[600px] object-contain"
             onLoad={() => setLoading(false)}

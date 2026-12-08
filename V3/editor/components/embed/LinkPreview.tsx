@@ -9,6 +9,7 @@ import {
   isValidUrl,
 } from "@/lib/linkPreview";
 import { isEmbeddableVideoHost } from "@/lib/embedSecurity";
+import { proxiedImageUrl } from "@/lib/imageProxy";
 import { ExternalLink, Copy, Loader2, Image, PlayCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -332,7 +333,7 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
         <div className="relative bg-gray-100 dark:bg-gray-900">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={safeImage || url}
+            src={proxiedImageUrl(safeImage || url)}
             alt={metadata.title || "Image preview"}
             className="w-full h-auto max-h-96 object-contain"
             onError={(e) => {
@@ -392,7 +393,7 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
           <div className="w-48 flex-shrink-0 bg-gray-100 dark:bg-gray-900">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={safeImage}
+              src={proxiedImageUrl(safeImage)}
               alt={metadata.title || "Preview"}
               className="w-full h-full object-cover"
               onError={(e) => {
@@ -418,7 +419,7 @@ const LinkPreviewComponent = ({ block }: LinkPreviewProps) => {
                 {safeFavicon && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={safeFavicon}
+                    src={proxiedImageUrl(safeFavicon)}
                     alt=""
                     className="w-4 h-4"
                     onError={(e) => {
