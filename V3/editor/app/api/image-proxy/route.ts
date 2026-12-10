@@ -32,9 +32,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // lgtm[js/ssrf] isBlockedHost() above rejects internal hosts; redirects are
-    // disabled and the response is capped to a small image/* body. CodeQL cannot
-    // follow the custom host check, so this fetch is a deliberate proxy.
+    // isBlockedHost() above rejects internal hosts, redirects are disabled, and
+    // the response is capped to a small image/* body. CodeQL cannot follow the
+    // custom host check, so this is a deliberate, guarded proxy fetch.
+    // codeql[js/request-forgery]
     const response = await fetch(target.href, {
       redirect: "error",
       signal: AbortSignal.timeout(10_000),
