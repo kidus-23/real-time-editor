@@ -24,6 +24,8 @@ import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useUser } from "@clerk/nextjs";
+import { getUserAPIKeysSync } from "@/lib/useUserAPIKeys";
 
 type QuestionGeneratorProps = {
   editor: BlockNoteEditor;
@@ -52,6 +54,7 @@ function QuestionGenerator({ editor }: QuestionGeneratorProps) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const { t } = useTranslation();
+  const { user } = useUser();
 
   const handleStartQuiz = async (e: FormEvent) => {
     e.preventDefault();
@@ -150,6 +153,20 @@ function QuestionGenerator({ editor }: QuestionGeneratorProps) {
       return;
     }
 
+    // Short-answer grading is the paid LLM path. Send the caller's own key;
+    // the server never falls back to the operator's key.
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (questionType === "shortAnswer") {
+      const key = getUserAPIKeysSync(user?.id)?.openrouter?.trim();
+      if (!key) {
+        const message = "Add your own OpenRouter API key in Settings → API Keys to grade short answers.";
+        setError(message);
+        toast.error(message);
+        return;
+      }
+      headers["x-ken-user-key"] = key;
+    }
+
     startTransition(async () => {
       setError(null);
       const currentQuestion = questions[currentQuestionIndex];
@@ -178,9 +195,7 @@ function QuestionGenerator({ editor }: QuestionGeneratorProps) {
         "/api/worker/evaluateAnswer",
         {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers,
           body: JSON.stringify({
             question: currentQuestion.question,
             userAnswer,

@@ -3,12 +3,17 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 
 type Bindings = {
-  Open_AI_KEY: string;
   AI: any;
   // Server-only secret: set via `wrangler secret put PROXY_SECRET`.
   // The Next.js /api/worker/* proxy routes send it as x-ken-proxy-secret.
   PROXY_SECRET: string;
 };
+
+// Paid model calls must be attributable to the caller. The OpenAI key is
+// supplied by the user through the proxy (x-ken-user-key); there is no
+// operator-key fallback on any user-triggered path.
+const MAX_TRANSLATE_CHARS = 20_000;
+const MAX_EVALUATION_CONTEXT_CHARS = 4_000;
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -50,6 +55,12 @@ app.post('/translateDocument', async (c) => {
         headers: { 'Content-Type': 'application/json' }
       });
     }
+    if (typeof documentData === "string" && documentData.length > MAX_TRANSLATE_CHARS) {
+      return new Response(JSON.stringify({ error: "Document too large to translate" }), {
+        status: 413,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
 
     // Generate summary
     const summaryresponse = await c.env.AI.run('@cf/facebook/bart-large-cnn', {
@@ -85,6 +96,12 @@ app.post('/evaluateAnswer', async (c) => {
         headers: { 'Content-Type': 'application/json' }
       });
     }
+    if (typeof documentData === "string" && documentData.length > MAX_EVALUATION_CONTEXT_CHARS) {
+      return new Response(JSON.stringify({ error: "Document context too large" }), {
+        status: 413,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
 
     let evaluation;
 
@@ -99,9 +116,18 @@ app.post('/evaluateAnswer', async (c) => {
           : `Incorrect. The correct answer is: ${correctAnswer}`
       };
     } else if (questionType === "shortAnswer") {
-      // For short answers, use AI to evaluate
+      // BYOK only: the proxy forwards the signed-in user's key. Without it the
+      // request fails closed instead of spending the operator's quota.
+      const userKey = c.req.header("x-ken-user-key")?.trim();
+      if (!userKey) {
+        return new Response(JSON.stringify({ error: "A personal API key is required to grade short answers" }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
       const openai = new OpenAI({
-        apiKey: c.env.Open_AI_KEY,
+        apiKey: userKey,
+        baseURL: "https://openrouter.ai/api/v1",
       });
 
       const prompt = `You are evaluating a student's answer to a question based on document content.
@@ -133,7 +159,7 @@ Please evaluate the student's answer and provide:
 Respond in JSON format: {"score": number, "isCorrect": boolean, "explanation": string}`;
 
       const response = await openai.chat.completions.create({
-        model: "gpt-4o-mini",
+        model: "openai/gpt-4o-mini",
         messages: [{ role: "user", content: prompt }],
         response_format: { type: "json_object" }
       });
