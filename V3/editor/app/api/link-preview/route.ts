@@ -7,8 +7,10 @@ import { auth } from "@clerk/nextjs/server";
 // Handles the practical bypasses: trailing-dot FQDNs (localhost.),
 // numeric IPv4 encodings (decimal 2130706433, octal 0177.0.0.1, hex 0x7f.0.0.1
 // — all of which can encode 127.0.0.1 or 169.254.169.254), and IPv6 zone ids.
-// Known accepted limitations (documented, can't be fixed at this layer):
-// unfurl() follows redirects to arbitrary hosts, and DNS-rebinding TOCTOU.
+// Redirect following is disabled below (unfurl's `follow: 0`), so the
+// previously documented redirect-to-arbitrary-host bypass is closed. Known
+// accepted limitation (documented, can't be fixed at this layer): DNS
+// rebinding TOCTOU between hostname validation and the actual fetch.
 function isBlockedHost(hostname: string): boolean {
     let host = hostname.toLowerCase();
 
@@ -52,6 +54,45 @@ function isBlockedHost(hostname: string): boolean {
         // IPv4-mapped IPv6 (e.g. ::ffff:10.0.0.1)
         /^::ffff:/i.test(host)
     );
+}
+
+const MAX_PREVIEW_BYTES = 2_000_000;
+
+// unfurl can follow a second-stage URL taken from a page's oEmbed <link>.
+// Give it a fetch that re-applies the SSRF checks to *every* hop, never follows
+// redirects, and bounds the response body. Global fetch is used here because
+// unfurl's custom-fetch hook takes only a URL string.
+async function guardedFetch(target: string) {
+    let parsed: URL;
+    try {
+        parsed = new URL(target);
+    } catch {
+        throw new Error('Invalid outbound fetch target');
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        throw new Error('Only http(s) outbound fetches are allowed');
+    }
+    if (isBlockedHost(parsed.hostname)) {
+        throw new Error('Blocked outbound fetch target');
+    }
+
+    const response = await fetch(parsed.href, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+        headers: { 'User-Agent': 'KEN-LinkPreview/1.0' },
+    });
+    const declaredLength = Number(response.headers.get('content-length'));
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_PREVIEW_BYTES) {
+        throw new Error('Outbound response exceeds the size limit');
+    }
+    const body = await response.arrayBuffer();
+    if (body.byteLength > MAX_PREVIEW_BYTES) {
+        throw new Error('Outbound response exceeds the size limit');
+    }
+    return new Response(body, {
+        status: response.status,
+        headers: { 'Content-Type': response.headers.get('content-type') || '' },
+    });
 }
 
 export async function POST(request: NextRequest) {
@@ -98,8 +139,21 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Fetch metadata using unfurl
-        const metadata = await unfurl(url);
+        // Fetch metadata using unfurl.
+        // follow: 0 — refuse redirects entirely, so a public URL can't bounce
+        // the server-side fetch to an internal host (short links simply fail
+        // and the client falls back to basic metadata).
+        // size + timeout — bound the outbound response read.
+        // oembed: false — the response never uses oEmbed data, so don't let the
+        // library fetch an attacker-controlled second-stage URL at all.
+        // guardedFetch — defence in depth: re-check every outbound URL.
+        const metadata = await unfurl(url, {
+            follow: 0,
+            size: MAX_PREVIEW_BYTES,
+            timeout: 10_000,
+            oembed: false,
+            fetch: guardedFetch,
+        });
 
         // Extract relevant metadata
         const response = {

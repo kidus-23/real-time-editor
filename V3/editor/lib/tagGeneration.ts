@@ -9,11 +9,13 @@ export async function generateTagsFromContent(
   content: string,
   userApiKey?: string
 ): Promise<string[]> {
-  const apiKey = userApiKey || process.env.GOOGLE_AI_API_KEY;
+  // BYOK only (CWE-770): the server's key is never used as an automatic
+  // fallback — that let any authenticated user burn the operator's quota.
+  const apiKey = userApiKey;
 
   if (!apiKey) {
     throw new Error(
-      "No API key provided. Please configure your Google Gemini API key in settings."
+      "No API key provided. Add your Google Gemini API key in Settings → API Keys."
     );
   }
 

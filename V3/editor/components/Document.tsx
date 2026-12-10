@@ -46,6 +46,7 @@ import {
   Redo,
 } from "lucide-react";
 import { generateTags } from "@/actions/actions";
+import { getUserAPIKeysSync } from "@/lib/useUserAPIKeys";
 import { updateLastOpened } from "@/actions/actions";
 import { useTheme } from "next-themes";
 import CommentsSidebar from "./CommentsSidebar";
@@ -306,7 +307,9 @@ function Document({
             content: lastSavedContent,
             title: lastSavedTitle,
             timestamp: Timestamp.now(),
-            userId: user.id,
+            // Must match request.auth.uid under firestore.rules (the
+            // Clerk->Firebase bridge mints the token with uid = email).
+            userId: user.emailAddresses[0].emailAddress,
             userName: user.fullName || user.username || user.id,
           });
 
@@ -495,7 +498,7 @@ function Document({
     setIsGeneratingTags(true);
     try {
       const contentToAnalyze = data.content;
-      const result = await generateTags(id, contentToAnalyze);
+      const result = await generateTags(id, contentToAnalyze, getUserAPIKeysSync(user?.id).gemini);
       if (!result.success) {
         throw new Error(result.error || "Failed to generate tags");
       }

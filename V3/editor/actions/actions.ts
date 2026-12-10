@@ -159,6 +159,13 @@ export async function updateLastOpened(roomId: string) {
 export async function saveDocumentContent(roomId: string, content: string) {
   await requireRoomAccess(roomId);
 
+  // Size cap: Admin-SDK writes bypass the Firestore rules' limits, so the
+  // action enforces its own ceiling (below the 1 MiB document limit) to
+  // bound storage abuse. Autosave content is markdown, typically « 100 KB.
+  if (typeof content !== "string" || content.length > 800_000) {
+    return { success: false, error: "Document content is too large to save" };
+  }
+
   try {
     // Update the document with content
     await adminDB.collection("documents").doc(roomId).update({
@@ -172,16 +179,32 @@ export async function saveDocumentContent(roomId: string, content: string) {
     };
   } catch (error) {
     console.error("Error saving document content:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    };
+    // Log details server-side only; never reflect raw error messages.
+    return { success: false, error: "Failed to save document content" };
   }
 }
 
 // Function to generate tags using AI
-export async function generateTags(roomId: string, content: string) {
+export async function generateTags(
+  roomId: string,
+  content: string,
+  userApiKey?: string
+) {
   await requireRoomAccess(roomId);
+
+  // Size cap: this string is forwarded verbatim into a paid AI call.
+  if (typeof content !== "string" || content.length > 100_000) {
+    return { success: false, error: "Content is too large for tag generation" };
+  }
+
+  // Controlled, specific guidance instead of a raw error reflection: the
+  // BYOK requirement is the most common failure and the user can fix it.
+  if (!userApiKey) {
+    return {
+      success: false,
+      error: "No Gemini API key provided. Add your own key in Settings → API Keys.",
+    };
+  }
 
   try {
     if (!content.trim()) {
@@ -192,7 +215,7 @@ export async function generateTags(roomId: string, content: string) {
     // HTTP-fetched its own /api/generate-tags route, which was broken twice
     // over: wrong URL (/generate-tags instead of /api/generate-tags) and no
     // Clerk cookies forwarded, so the route's auth gate rejected the call.
-    const tags = await generateTagsFromContent(content);
+    const tags = await generateTagsFromContent(content, userApiKey);
 
     // Update document with new tags
     await adminDB.collection("documents").doc(roomId).update({
@@ -206,10 +229,7 @@ export async function generateTags(roomId: string, content: string) {
     };
   } catch (error) {
     console.error("Error generating tags:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    };
+    return { success: false, error: "Failed to generate tags" };
   }
 }
 
@@ -256,10 +276,7 @@ export async function createComment(
     return { success: true, commentId: commentRef.id };
   } catch (error) {
     console.error("Error creating comment:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    };
+    return { success: false, error: "Failed to create comment" };
   }
 }
 
@@ -268,44 +285,70 @@ export async function resolveComment(
   roomId: string,
   resolved: boolean
 ) {
-  await requireRoomAccess(roomId);
+  const email = await requireRoomAccess(roomId);
 
   try {
-    await adminDB
+    const commentRef = adminDB
       .collection("documents")
       .doc(roomId)
       .collection("comments")
-      .doc(commentId)
-      .update({ resolved });
+      .doc(commentId);
+    const snap = await commentRef.get();
+    if (!snap.exists) {
+      return { success: false, error: "Comment not found" };
+    }
+
+    // Ownership check (CWE-639): the client-side Delete/Resolve button is not
+    // an access control — any room member could call this action directly.
+    // Only the comment's author, or the room owner, may resolve or delete.
+    const authorEmail = (snap.get("createdBy") as { email?: string } | undefined)?.email;
+    if (authorEmail !== email) {
+      try {
+        await requireRoomAccess(roomId, "owner");
+      } catch {
+        return { success: false, error: "You can only manage your own comments" };
+      }
+    }
+
+    await commentRef.update({ resolved });
 
     return { success: true };
   } catch (error) {
     console.error("Error resolving comment:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    };
+    return { success: false, error: "Failed to resolve comment" };
   }
 }
 
 export async function deleteComment(commentId: string, roomId: string) {
-  await requireRoomAccess(roomId);
+  const email = await requireRoomAccess(roomId);
 
   try {
-    await adminDB
+    const commentRef = adminDB
       .collection("documents")
       .doc(roomId)
       .collection("comments")
-      .doc(commentId)
-      .delete();
+      .doc(commentId);
+    const snap = await commentRef.get();
+    if (!snap.exists) {
+      return { success: false, error: "Comment not found" };
+    }
+
+    // Ownership check (CWE-639): only the author, or the room owner.
+    const authorEmail = (snap.get("createdBy") as { email?: string } | undefined)?.email;
+    if (authorEmail !== email) {
+      try {
+        await requireRoomAccess(roomId, "owner");
+      } catch {
+        return { success: false, error: "You can only delete your own comments" };
+      }
+    }
+
+    await commentRef.delete();
 
     return { success: true };
   } catch (error) {
     console.error("Error deleting comment:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    };
+    return { success: false, error: "Failed to delete comment" };
   }
 }
 
@@ -319,6 +362,19 @@ export async function sendRoomInviteNotification(
   // unhandled rejection.
   try {
     const inviterEmail = await requireRoomAccess(roomId, "owner");
+
+    // Validate the invitee like inviteUserToDocument does: without this, a
+    // direct action call could pass an arbitrary string as the notification
+    // target userId — a spam/phishing channel with attacker-controlled text.
+    if (
+      !inviteeEmail ||
+      typeof inviteeEmail !== "string" ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteeEmail) ||
+      inviteeEmail.length > 200
+    ) {
+      return { success: false, error: "Invalid email address" };
+    }
+
     const { sessionClaims } = await auth();
     // Get document title
     const docSnap = await adminDB.collection("documents").doc(roomId).get();
@@ -345,10 +401,7 @@ export async function sendRoomInviteNotification(
     return { success: true };
   } catch (error) {
     console.error("Error sending room invite notification:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    };
+    return { success: false, error: "Failed to send invite" };
   }
 }
 
@@ -395,7 +448,7 @@ export async function acceptRoomInvite(roomId: string, inviteeEmail: string, not
         return { success: true };
     } catch (error) {
         console.error("Error accepting room invite:", error);
-        return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+        return { success: false, error: "Failed to accept invite" };
     }
 }
 
@@ -418,6 +471,6 @@ export async function declineRoomInvite(
         return { success: true };
     } catch (error) {
         console.error("Error declining room invite:", error);
-        return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+        return { success: false, error: "Failed to decline invite" };
     }
 }

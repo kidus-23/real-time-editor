@@ -17,6 +17,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import jsPDF from 'jspdf';
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } from 'docx';
 import { convertMermaidCodeBlocks } from '@/lib/mermaidMarkdownParser';
+import { sanitizeBlocks } from '@/lib/blockSanitizer';
 
 const MIME_TYPES = {
     markdown: 'text/markdown',
@@ -305,6 +306,12 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
                     toast.error(t('importExport.unsupportedFile'));
                     return;
                 }
+
+                // Imported content did not come from the current user's
+                // keyboard: strip any javascript:/data: URL props (block urls,
+                // link hrefs) before it enters the shared document, where
+                // collaborators can click them.
+                sanitizeBlocks(blocks);
 
                 insertBlocks(blocks);
             } catch (error) {

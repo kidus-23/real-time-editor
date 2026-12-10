@@ -51,6 +51,17 @@ export async function POST(req: NextRequest) {
         }
 
         // If room is specified, check user has access to that room
+        //
+        // Security note (finding F2, accepted residual): this membership
+        // check runs at every token mint, so a removed user is refused on
+        // their next token refresh (the Liveblocks client re-authenticates
+        // when its cached token expires or the socket closes with code
+        // 4109). But @liveblocks/node (v3.25) has NO session-revocation or
+        // token-TTL API — permissions are baked into the minted token — so
+        // a user removed mid-session keeps room access until their current
+        // token expires. Nothing app-side can shorten that window; Firestore
+        // rules now independently block removed users from all persisted
+        // data regardless.
         const usersInRoom = await adminDB
             .collectionGroup("rooms")
             .where("userId", "==", sessionClaims.email)
@@ -70,8 +81,9 @@ export async function POST(req: NextRequest) {
         }
     } catch (error) {
         console.error("Liveblocks auth error:", error);
+        // Log details server-side only; never reflect raw error messages.
         return NextResponse.json(
-            { message: "Authentication failed", error: error instanceof Error ? error.message : "Unknown error" },
+            { message: "Authentication failed" },
             { status: 500 }
         );
     }

@@ -40,6 +40,10 @@ function SearchDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => voi
     }
   }, [isOpen]);
 
+  // Escapes regex metacharacters so user-typed search terms can't form
+  // pathological or invalid patterns when passed to `new RegExp` (CWE-400).
+  const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
   // Calculate relevance score for a document based on matches
   const calculateRelevance = (title: string, content: string, searchTerms: string[]) => {
     let score = 0;
@@ -57,7 +61,7 @@ function SearchDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => voi
       if (lowerContent.includes(term)) {
         score += 5;
         // Count number of occurrences in content
-        const occurrences = (lowerContent.match(new RegExp(term, 'g')) || []).length;
+        const occurrences = (lowerContent.match(new RegExp(escapeRegExp(term), 'g')) || []).length;
         score += Math.min(occurrences, 5); // Cap bonus points for occurrences
       }
     }
@@ -81,7 +85,7 @@ function SearchDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => voi
 
         // Count matches in this snippet
         const matchCount = searchTerms.reduce((count, term) =>
-          count + (snippet.toLowerCase().match(new RegExp(term, 'g')) || []).length, 0);
+          count + (snippet.toLowerCase().match(new RegExp(escapeRegExp(term), 'g')) || []).length, 0);
 
         if (matchCount > 0) {
           bestStart = start;
@@ -96,7 +100,7 @@ function SearchDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => voi
 
     // Highlight search terms
     for (const term of searchTerms) {
-      const regex = new RegExp(`(${term})`, 'gi');
+      const regex = new RegExp(`(${escapeRegExp(term)})`, 'gi');
       snippet = snippet.replace(regex, '**$1**');
     }
 

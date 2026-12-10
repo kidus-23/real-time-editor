@@ -19,6 +19,14 @@ export async function POST(req: NextRequest) {
             }, { status: 400 });
         }
 
+        // Size cap (CWE-400): bound the string forwarded to the paid AI call.
+        if (typeof content !== "string" || content.length > 100_000) {
+            return NextResponse.json({
+                success: false,
+                error: "Content is too large for tag generation"
+            }, { status: 413 });
+        }
+
         const tags = await generateTagsFromContent(content, userApiKey);
 
         return NextResponse.json({

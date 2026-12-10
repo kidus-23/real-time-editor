@@ -176,7 +176,7 @@ function Composer({ editor }: ComposerProps) {
         return;
       }
 
-      const res = await fetch(`${process.env.NEXT_PUBLIC_BASE_URL}/composer`, {
+      const res = await fetch("/api/worker/composer", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -32,6 +32,11 @@
 	/**
 	 * Note: Use secrets to store sensitive data.
 	 * https://developers.cloudflare.com/workers/configuration/secrets/
+	 *
+	 * Required: PROXY_SECRET — set it with `wrangler secret put PROXY_SECRET`.
+	 * Every endpoint rejects requests that don't carry it (x-ken-proxy-secret
+	 * header); the Next.js /api/worker/* proxy routes send it from the
+	 * WORKER_PROXY_SECRET env var on Vercel.
 	 */
 	/**
 	 * Static Assets

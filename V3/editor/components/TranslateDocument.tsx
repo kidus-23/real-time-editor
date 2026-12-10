@@ -85,7 +85,7 @@ function TranslateDocument({ editor }: TranslateDocumentProps) {
       }
 
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_BASE_URL}/translateDocument`,
+        "/api/worker/translateDocument",
         {
           method: "POST",
           headers: {

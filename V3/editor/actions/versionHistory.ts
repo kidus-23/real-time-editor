@@ -35,6 +35,14 @@ export async function createSnapshot(
     return { success: false, error: "Missing documentId" };
   }
 
+  // Size cap: Admin-SDK writes bypass the Firestore rules' limits.
+  if (typeof markdownContent !== "string" || markdownContent.length > 800_000) {
+    return { success: false, error: "Snapshot content is too large" };
+  }
+  if (typeof title !== "string" || title.length > 500) {
+    return { success: false, error: "Snapshot title is too long" };
+  }
+
   try {
     const docRef = db.collection("documents").doc(documentId);
 
@@ -51,8 +59,8 @@ export async function createSnapshot(
     return { success: true };
   } catch (error) {
     console.error("Error creating snapshot:", error);
-    const msg = (error as any)?.message || String(error);
-    return { success: false, error: `Failed to create snapshot: ${msg}` };
+    // Log details server-side only; never reflect raw error messages.
+    return { success: false, error: "Failed to create snapshot" };
   }
 }
 

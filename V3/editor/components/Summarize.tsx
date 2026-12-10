@@ -54,7 +54,7 @@ function Summarize({ editor }: SummarizeProps) {
       }
 
       const res = await fetch(
-        `${process.env.NEXT_PUBLIC_BASE_URL}/summarize`,
+        "/api/worker/summarize",
         {
           method: "POST",
           headers: {

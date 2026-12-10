@@ -21,6 +21,7 @@ import { formatDistanceToNow } from "date-fns";
 import { diffChars, type Change } from "diff";
 import { toast } from "sonner";
 import { createSnapshot, restoreVersion } from "@/actions/versionHistory";
+import { sanitizeBlocks } from "@/lib/blockSanitizer";
 
 // Import BlockNote components and conversion utilities
 import {
@@ -94,6 +95,9 @@ function PreviewEditor({ markdownContent }: { markdownContent: string }) {
           (previewEditor as any).pmSchema
         );
         const pb = parsedBlocks as Block[];
+        // Version snapshots are stored content, not live user input — strip
+        // javascript:/data: URL props before rendering them anywhere.
+        sanitizeBlocks(pb);
         setBlocks(pb);
 
         // Apply parsed blocks to the preview editor so the view renders properly
@@ -366,6 +370,10 @@ export default function VersionHistory({
           result.markdownContent,
           (editor as any)?.pmSchema
         );
+
+        // Restored snapshots are stored content, not live user input — strip
+        // javascript:/data: URL props before they enter the live document.
+        sanitizeBlocks(blocks);
 
         // 3. Replace the live editor's content with the restored blocks
         // Cast to any to avoid strict typing mismatches between BlockNote schemas
