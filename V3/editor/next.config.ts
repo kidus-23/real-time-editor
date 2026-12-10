@@ -24,9 +24,9 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
-    // Security headers (CWE-693). CSP ships report-only first so third-party
-    // allowances (Clerk, Liveblocks, PostHog, Firebase, mermaid iframes) can be
-    // tuned against real violation reports before enforcing.
+    // Security headers (CWE-693). The CSP was left report-only after the
+    // tuning period, so no XSS mitigation was actually applied. Enforce the
+    // reviewed policy now and keep the report-only copy for continued tuning.
     const csp = [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.clerk.accounts.dev https://us.i.posthog.com",
@@ -53,6 +53,7 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Content-Security-Policy", value: csp },
           { key: "Content-Security-Policy-Report-Only", value: csp },
         ],
       },
