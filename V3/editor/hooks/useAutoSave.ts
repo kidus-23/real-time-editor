@@ -60,6 +60,14 @@ export function useAutoSave({
             isDirtyRef.current = false;
         } catch (error) {
             console.error('Auto-save error:', error);
+            // Keep the change dirty and try again; never mark a failed write
+            // as saved.
+            if (retryTimerRef.current) {
+                clearTimeout(retryTimerRef.current);
+            }
+            retryTimerRef.current = setTimeout(() => {
+                performSave();
+            }, minIntervalMs);
         } finally {
             isSavingRef.current = false;
         }
