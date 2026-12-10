@@ -85,23 +85,21 @@ const BlockNote = memo(function BlockNote({
   useLinkPreviewDetection(editor);
 
   const saveContent = useCallback(async () => {
-    try {
-      // Query the BlockNote editable surface directly; verified present in
-      // the 0.57 DOM (both .bn-container and .bn-editor exist — the real
-      // save-gap was in useAutoSave, which silently dropped debounced
-      // saves inside the min-interval window).
-      const editorContent =
-        document.querySelector(".bn-editor")?.textContent || "";
+    // Query the BlockNote editable surface directly; verified present in
+    // the 0.57 DOM (both .bn-container and .bn-editor exist).
+    const editorContent =
+      document.querySelector(".bn-editor")?.textContent || "";
 
-      if (editorContent.trim()) {
-        const result = await saveDocumentContent(roomId, editorContent);
-        if (result.success) {
-          console.log("Document content saved successfully");
-        }
-      }
-    } catch (error) {
-      console.error("Error saving document content:", error);
+    if (!editorContent.trim()) return;
+
+    // A failed write must reach useAutoSave, otherwise it clears the dirty
+    // flag and the user loses the change without any warning.
+    const result = await saveDocumentContent(roomId, editorContent);
+    if (!result.success) {
+      toast.error("Changes could not be saved; retrying automatically.");
+      throw new Error(result.error || "Failed to save document content");
     }
+    console.log("Document content saved successfully");
   }, [roomId]);
 
   const { triggerSave } = useAutoSave({
