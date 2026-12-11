@@ -58,6 +58,27 @@ describe("worker proxy-secret gate", () => {
     expect(res.status).toBe(400);
   });
 
+  it("registers the summarize, question and composer routes", async () => {
+    // Before these handlers existed, Hono returned a plain-text 404 and the
+    // editor's res.json() threw. An empty body must reach validation (400).
+    for (const path of ["/summarize", "/generateQuestions", "/composer"]) {
+      const res = await app.request(
+        path,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-ken-proxy-secret": "test-secret",
+          },
+          body: JSON.stringify({}),
+        },
+        FULL_ENV as never
+      );
+      expect(res.status).toBe(400);
+      expect(res.headers.get("content-type")).toContain("application/json");
+    }
+  });
+
   it("still allows CORS preflight without the secret", async () => {
     const res = await app.request(
       "/translateDocument",
