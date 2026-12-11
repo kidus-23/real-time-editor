@@ -58,8 +58,15 @@ export async function deleteDocument(roomId: string) {
     // {success:false} + toast instead of an unhandled rejection.
     await requireRoomAccess(roomId, "owner");
 
-    // Delete the main document
-    await adminDB.collection("documents").doc(roomId).delete();
+    // Delete the external room first. If that fails, no durable data has been
+    // removed and the user can retry; deleting it last left an orphaned room
+    // that still granted Liveblocks access after the Firestore deletes.
+    try {
+      await liveblocks.deleteRoom(roomId);
+    } catch (error) {
+      // A retry after a partial failure may find the room already gone.
+      if (!/not found|404/i.test(String(error))) throw error;
+    }
 
     // Delete all user-room relationships
     const usersQuery = await adminDB
@@ -74,8 +81,8 @@ export async function deleteDocument(roomId: string) {
 
     await batch.commit();
 
-    // Delete the Liveblocks room
-    await liveblocks.deleteRoom(roomId);
+    // Delete the main document last, after all relationships are gone.
+    await adminDB.collection("documents").doc(roomId).delete();
 
     return { success: true };
   } catch (error) {
