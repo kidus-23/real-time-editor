@@ -65,11 +65,10 @@ export default function APIKeySettings({ open, onOpenChange }: APIKeySettingsPro
     }
 
     const handleClear = (provider: keyof APIKeys) => {
-        setApiKeys(prev => {
-            const updated = { ...prev }
-            delete updated[provider]
-            return updated
-        })
+        const updated = { ...apiKeys }
+        delete updated[provider]
+        setApiKeys(updated)
+        writeStoredKeys(user?.id ?? null, updated as UserAPIKeys)
         toast.success(t("apiKeys.toast.cleared", { provider }))
     }
 
