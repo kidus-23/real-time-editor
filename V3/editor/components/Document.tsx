@@ -102,8 +102,10 @@ function Document({
   const [highlightedCommentId, setHighlightedCommentId] = useState<
     string | null
   >(null);
-  const [lastSavedContent, setLastSavedContent] = useState("");
-  const [lastSavedTitle, setLastSavedTitle] = useState("");
+  // Keep the snapshot baseline in a ref: setting React state here re-ran this
+  // effect, reset the timer and compared the new value with itself.
+  const lastSavedRef = useRef({ content: "", title: "" });
+  const snapshotDocIdRef = useRef("");
   const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isOwner = useOwner();
   const { theme } = useTheme();
@@ -291,21 +293,23 @@ function Document({
     const currentContent = typeof data.content === "string" ? data.content : "";
     const currentTitle = typeof data.title === "string" ? data.title : "";
 
-    setLastSavedContent(currentContent);
-    setLastSavedTitle(currentTitle);
+    if (snapshotDocIdRef.current !== id) {
+      snapshotDocIdRef.current = id;
+      lastSavedRef.current = { content: currentContent, title: currentTitle };
+    }
 
     const autoSaveInterval = 5 * 60 * 1000;
 
     const createSnapshot = async () => {
       if (
-        currentContent !== lastSavedContent ||
-        currentTitle !== lastSavedTitle
+        currentContent !== lastSavedRef.current.content ||
+        currentTitle !== lastSavedRef.current.title
       ) {
         try {
           const versionRef = doc(collection(db, "documents", id, "versions"));
           await setDoc(versionRef, {
-            content: lastSavedContent,
-            title: lastSavedTitle,
+            content: currentContent,
+            title: currentTitle,
             timestamp: Timestamp.now(),
             // Must match request.auth.uid under firestore.rules (the
             // Clerk->Firebase bridge mints the token with uid = email).
@@ -313,8 +317,7 @@ function Document({
             userName: user.fullName || user.username || user.id,
           });
 
-          setLastSavedContent(currentContent);
-          setLastSavedTitle(currentTitle);
+          lastSavedRef.current = { content: currentContent, title: currentTitle };
 
           console.log("Auto-saved document snapshot");
         } catch (error) {
@@ -334,7 +337,7 @@ function Document({
         clearInterval(autoSaveTimerRef.current);
       }
     };
-  }, [id, data?.content, data?.title, user, lastSavedContent, lastSavedTitle, data]);
+  }, [id, data?.content, data?.title, user]);
 
   useEffect(() => {
     const cleanupOldVersions = async () => {
