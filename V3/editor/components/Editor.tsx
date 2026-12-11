@@ -90,7 +90,8 @@ const BlockNote = memo(function BlockNote({
     const editorContent =
       document.querySelector(".bn-editor")?.textContent || "";
 
-    if (!editorContent.trim()) return;
+    // An empty string is a valid document state: deleting all content must be
+    // persisted too, or a reload restores the old text.
 
     // A failed write must reach useAutoSave, otherwise it clears the dirty
     // flag and the user loses the change without any warning.
