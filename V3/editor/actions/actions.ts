@@ -162,7 +162,10 @@ export async function saveDocumentContent(roomId: string, content: string) {
   // Size cap: Admin-SDK writes bypass the Firestore rules' limits, so the
   // action enforces its own ceiling (below the 1 MiB document limit) to
   // bound storage abuse. Autosave content is markdown, typically « 100 KB.
-  if (typeof content !== "string" || content.length > 800_000) {
+  if (
+    typeof content !== "string" ||
+    new TextEncoder().encode(content).byteLength > 800_000
+  ) {
     return { success: false, error: "Document content is too large to save" };
   }
 
