@@ -36,7 +36,10 @@ export async function createSnapshot(
   }
 
   // Size cap: Admin-SDK writes bypass the Firestore rules' limits.
-  if (typeof markdownContent !== "string" || markdownContent.length > 800_000) {
+  if (
+    typeof markdownContent !== "string" ||
+    new TextEncoder().encode(markdownContent).byteLength > 800_000
+  ) {
     return { success: false, error: "Snapshot content is too large" };
   }
   if (typeof title !== "string" || title.length > 500) {
