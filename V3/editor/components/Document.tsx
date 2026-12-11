@@ -18,6 +18,8 @@ import {
   Timestamp,
   getDocs,
   deleteDoc,
+  arrayUnion,
+  arrayRemove,
 } from "firebase/firestore";
 import { db } from "@/firebase";
 import { useDocumentData } from "react-firebase-hooks/firestore";
@@ -469,21 +471,22 @@ function Document({
 
   const handleAddTag = async (e: FormEvent) => {
     e.preventDefault();
-    if (newTag.trim()) {
-      const newTags = [...(data.tags || []), newTag.trim()];
+    const tag = newTag.trim();
+    if (tag) {
+      // Atomic array ops: a whole-array write here overwrites tags another
+      // collaborator added between their read and our write.
       startTransition(async () => {
-        await updateDoc(doc(db, "documents", id), { tags: newTags });
+        await updateDoc(doc(db, "documents", id), { tags: arrayUnion(tag) });
       });
       setNewTag("");
     }
   };
 
   const handleRemoveTag = async (index: number) => {
-    const newTags = (data.tags || []).filter(
-      (_: string, i: number) => i !== index
-    );
+    const tag = (data.tags || [])[index];
+    if (!tag) return;
     startTransition(async () => {
-      await updateDoc(doc(db, "documents", id), { tags: newTags });
+      await updateDoc(doc(db, "documents", id), { tags: arrayRemove(tag) });
     });
   };
 
