@@ -44,6 +44,7 @@ import {
   onSnapshot,
   serverTimestamp,
   Timestamp,
+  limit,
 } from "firebase/firestore";
 import { db } from "@/firebase";
 import { Switch } from "@/components/ui/switch";
@@ -189,7 +190,9 @@ function Chatbar({ className = "" }: { className?: string }) {
     if (!roomId || !user) return;
 
     const teamChatRef = collection(db, "teamChats", roomId, "messages");
-    const q = query(teamChatRef, orderBy("timestamp", "asc"));
+    // Load only the newest page. Query descending so `limit` keeps the latest
+    // messages, then reverse for display.
+    const q = query(teamChatRef, orderBy("timestamp", "desc"), limit(100));
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const messages: TeamChatMessage[] = [];
@@ -217,7 +220,7 @@ function Chatbar({ className = "" }: { className?: string }) {
         }
       });
 
-      setTeamMessages(messages);
+      setTeamMessages(messages.reverse());
 
       // If viewing Team Chat, clear badge and update timestamp
       if (isViewingTeamChat) {
