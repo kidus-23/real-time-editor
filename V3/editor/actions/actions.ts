@@ -1,5 +1,6 @@
 "use server";
 
+import { FieldValue } from "firebase-admin/firestore";
 import { adminDB } from "@/firebase-admin";
 import liveblocks from "@/lib/liveblocks";
 import { auth } from "@clerk/nextjs/server";
@@ -220,10 +221,13 @@ export async function generateTags(
     // Clerk cookies forwarded, so the route's auth gate rejected the call.
     const tags = await generateTagsFromContent(content, userApiKey);
 
-    // Update document with new tags
-    await adminDB.collection("documents").doc(roomId).update({
-      tags,
-    });
+    // Merge generated tags instead of replacing the array: someone may have
+    // added a tag while the AI call was running.
+    if (tags.length > 0) {
+      await adminDB.collection("documents").doc(roomId).update({
+        tags: FieldValue.arrayUnion(...tags),
+      });
+    }
 
     return {
       success: true,
