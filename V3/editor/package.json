@@ -74,7 +74,7 @@
     "stylelint-config-standard": "^41.1.0",
     "tailwindcss": "^4",
     "tw-animate-css": "^1.3.7",
-    "typescript": "^5"
+    "typescript": "^7"
   },
   "overrides": {
     "@grpc/grpc-js": "^1.13.6",
