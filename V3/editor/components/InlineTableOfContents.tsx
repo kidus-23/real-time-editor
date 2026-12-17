@@ -123,8 +123,7 @@ export default function InlineTableOfContents({
     e.preventDefault();
     e.stopPropagation();
 
-    heading.element.scrollIntoView({behavior: 'smooth', block: 'center'});
-    if (window.innerWidth < 768) setOpen(false);
+    heading.element.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
   }, []);
 
   // Toggle collapse for nested sections
@@ -150,16 +149,16 @@ export default function InlineTableOfContents({
   let collapsedLevel = Infinity;
 
   return (
-    <div className="fixed right-4 top-36 z-20 flex flex-col items-end">
+    <div className="min-w-0 self-start rounded-lg border bg-card xl:sticky xl:top-52 xl:col-start-2 xl:row-start-1">
       <button aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 rounded border bg-background p-2 text-sm">
+        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-start text-sm font-medium hover:bg-secondary">
         Table of Contents <ChevronRight className={`size-4 ${open ? 'rotate-90' : ''}`} />
       </button>
 
       {/* Table of Contents panel */}
       <nav
         hidden={!open}
-        className="w-[min(280px,90vw)] max-h-[calc(100dvh-200px)] p-4 rounded-lg border bg-background shadow-sm overflow-y-auto break-words"
+        className="max-h-[30dvh] overflow-y-auto break-words border-t p-2 xl:max-h-[55dvh]"
         aria-label="Table of Contents"
         role="navigation"
         style={{
@@ -168,7 +167,7 @@ export default function InlineTableOfContents({
         }}
       >
         {headings.length === 0 ? (
-          <p className="text-xs text-gray-400 dark:text-gray-500 italic">
+          <p className="p-2 text-sm text-muted-foreground">
             Add a heading to see it here.
           </p>
         ) : (
@@ -180,25 +179,20 @@ export default function InlineTableOfContents({
               const isActive = activeId === heading.id;
               const hasChild = hasChildren(index);
               const isCollapsed = collapsedSections.has(heading.id);
-              const indent = (heading.level - 1) * 20;
+              const indent = (heading.level - 1) * 7;
 
               return (
                 <li
                   key={heading.id}
                   className="relative"
-                  style={{ paddingLeft: `${indent}px` }}
+                  style={{ paddingInlineStart: `${indent}px` }}
                 >
-                  {/* Active indicator bar */}
-                  {isActive && (
-                    <span className="absolute left-0 top-0 bottom-0 w-0.5 bg-blue-600 dark:bg-blue-400 rounded-r-full" />
-                  )}
-
                   <div className="flex items-center gap-1 group">
                     {/* Collapse/expand chevron for nested items */}
                     {hasChild && (
                       <button
                         onClick={(e) => toggleCollapse(heading.id, e)}
-                        className="p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors"
+                        className="flex size-8 shrink-0 items-center justify-center rounded hover:bg-secondary max-md:size-11"
                         aria-label={isCollapsed ? 'Expand' : 'Collapse'}
                       >
                         <ChevronRight
@@ -212,16 +206,12 @@ export default function InlineTableOfContents({
                     <a
                       href={`#${heading.id}`}
                       onClick={(e) => scrollToHeading(heading, e)}
-                      className={`flex-1 py-1.5 px-2 text-sm rounded transition-all ${isActive
-                          ? 'text-blue-600 dark:text-blue-400 font-medium bg-blue-50/50 dark:bg-blue-950/30'
-                          : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100/50 dark:hover:bg-gray-800/50 hover:underline hover:underline-offset-2'
+                      aria-current={isActive ? "location" : undefined}
+                      className={`flex min-h-11 min-w-0 flex-1 items-center break-all rounded px-2 text-sm ${isActive
+                          ? 'bg-accent font-medium text-accent-foreground'
+                          : 'hover:bg-secondary hover:underline'
                         }`}
-                      style={{ marginLeft: hasChild ? '0' : '20px' }}
                     >
-                      {/* Bullet point for non-parent items */}
-                      {!hasChild && heading.level > 1 && (
-                        <span className="inline-block w-1 h-1 rounded-full bg-gray-400 dark:bg-gray-500 mr-2" />
-                      )}
                       {heading.text}
                     </a>
                   </div>

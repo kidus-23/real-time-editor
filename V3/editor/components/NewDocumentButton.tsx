@@ -24,7 +24,7 @@ function NewDocumentButton({ compact = false }: { compact?: boolean }) {
         });
     }
     const label = t(isPending ? "newDocumentButton.creating" : "newDocumentButton.button");
-    return <Button onClick={handleCreateNewDocument} disabled={isPending} aria-label={label} title={label} className="bg-stone-900 text-stone-50 hover:bg-stone-700 dark:bg-amber-200 dark:text-stone-950 dark:hover:bg-amber-100" size={compact ? "icon" : "default"}>
+    return <Button onClick={handleCreateNewDocument} disabled={isPending} aria-label={label} title={label} className={compact ? "size-10" : "min-h-11"} size={compact ? "icon" : "default"}>
         {isPending ? <LoaderCircle className="animate-spin" /> : <Plus />}
         {!compact && label}
     </Button>;

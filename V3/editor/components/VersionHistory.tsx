@@ -126,13 +126,13 @@ export default function VersionHistory({ documentId, editor, isOpen = true, onCl
   const live = editor?.prosemirrorState.doc;
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row overflow-hidden">
-      <aside className="max-h-[32dvh] md:max-h-none md:w-64 border-b md:border-r overflow-y-auto p-3">
+      <aside className="max-h-[32dvh] shrink-0 overflow-y-auto border-b bg-secondary/45 p-3 md:max-h-none md:w-56 md:border-e md:border-b-0">
         {editor ? <Button className="w-full mb-2" onClick={save} disabled={loading || !!pending}>
           {pending === "save" ? "Saving..." : "Create New Snapshot"}
         </Button> : <p className="text-sm mb-3">Open Version History in the editor to save or restore a snapshot.</p>}
         {loading ? "Loading versions..." : !versions.length ? "No versions found." : versions.map(v =>
           <button key={v.id} aria-pressed={selected.id === v.id} disabled={!!pending}
-            className="w-full text-left rounded-md p-3 hover:bg-muted aria-pressed:bg-primary/10"
+            className="w-full rounded-md border border-transparent p-3 text-start hover:bg-muted aria-pressed:border-ring aria-pressed:bg-accent aria-pressed:text-accent-foreground"
             onClick={() => setSelectedId(v.id)}>
             <span className="block truncate font-medium">{v.title}</span>
             <span className="block text-xs text-muted-foreground break-all">{v.timestamp?.toDate().toLocaleString()} by {v.userName}</span>

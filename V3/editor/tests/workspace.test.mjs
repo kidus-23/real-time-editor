@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { findDrafts } from "../lib/workspace.ts";
 
 const drafts = [
-  { id: "a", title: "Notes", content: "x".repeat(400) + " [draft] አዲስ", opened: 3, shared: true },
+  { id: "a", title: "Notes", content: "x".repeat(400) + " [draft] አዲስ", tags: ["Field notes"], opened: 3, shared: true },
   { id: "b", title: "[Draft]", content: "", opened: 1, shared: false },
   { id: "c", title: "A [draft]", content: "مرحبا", opened: 2, shared: false },
 ];
@@ -19,4 +19,8 @@ test("clearing search restores recency; shared and multilingual drafts are searc
   assert.deepEqual(findDrafts(drafts, " ").map(d => d.id), ["a", "c", "b"]);
   assert.deepEqual(findDrafts(drafts, "አዲስ مرحبا").map(d => d.id), ["a", "c"]);
   assert.equal(findDrafts(drafts, "ح")[0].id, "c");
+});
+
+test("a draft can be found by its tags, including drafts with no matching title or body", () => {
+  assert.deepEqual(findDrafts(drafts, "FIELD").map(draft => draft.id), ["a"]);
 });
