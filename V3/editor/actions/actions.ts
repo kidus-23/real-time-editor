@@ -236,13 +236,11 @@ export async function createComment(
           typeof commentData.highlightedText === "string"
             ? commentData.highlightedText.slice(0, 5000)
             : "",
-        blockId: typeof commentData.blockId === "string" ? commentData.blockId.slice(0, 200) : undefined,
-        position:
-          commentData.position &&
-          typeof commentData.position.start === "number" &&
-          typeof commentData.position.end === "number"
-            ? { start: commentData.position.start, end: commentData.position.end }
-            : undefined,
+        ...(typeof commentData.blockId === "string" && { blockId: commentData.blockId.slice(0, 200) }),
+        ...(commentData.position && Number.isInteger(commentData.position.start) &&
+          Number.isInteger(commentData.position.end) && {
+            position: { start: commentData.position.start, end: commentData.position.end },
+          }),
         createdBy: {
           email,
           name: sessionClaims?.fullName || email,
@@ -343,20 +341,25 @@ export async function sendRoomInviteNotification(
     const inviterEmail = await requireRoomAccess(roomId, "owner");
 
     if (typeof inviteeEmail !== "string") return { success: false, error: "Invalid email address" };
-    inviteeEmail = inviteeEmail.trim();
+    inviteeEmail = inviteeEmail.trim().toLowerCase();
     if (
       !inviteeEmail ||
       inviteeEmail.includes("/") ||
       inviteeEmail.toLowerCase() === inviterEmail.toLowerCase() ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteeEmail) ||
-      inviteeEmail.length > 200
+      inviteeEmail.length > 128
     ) {
       return { success: false, error: "Invalid email address" };
     }
 
     const { sessionClaims } = await auth();
     // Get document title
-    const docSnap = await adminDB.collection("documents").doc(roomId).get();
+    const [docSnap, member] = await Promise.all([
+      adminDB.collection("documents").doc(roomId).get(),
+      adminDB.collection("users").doc(inviteeEmail).collection("rooms").doc(roomId).get(),
+    ]);
+    if (!docSnap.exists) return { success: false, error: "Document unavailable" };
+    if (member.exists) return { success: false, error: "This person already has access." };
     const docData = docSnap.data();
     const documentTitle = docData?.title || "Untitled Document";
 

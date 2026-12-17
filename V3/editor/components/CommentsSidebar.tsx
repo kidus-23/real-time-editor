@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
 import { resolveComment, deleteComment } from "@/actions/actions"
 import { toast } from "sonner"
-import { collection, query, orderBy, onSnapshot, limit } from "firebase/firestore"
+import { collection, query, orderBy, onSnapshot } from "firebase/firestore"
 import { db } from "@/firebase"
 import { Comment } from "@/types/comment"
 import { Check, Trash2, MessageSquare, CheckCircle2 } from "lucide-react"
@@ -19,10 +19,11 @@ interface CommentsSidebarProps {
     isOpen: boolean
     onClose: () => void
     roomId: string
-    onCommentClick?: (commentId: string) => void
+    isRoomOwner: boolean
+    onCommentClick?: (text: string) => void
 }
 
-const CommentsSidebar = memo(function CommentsSidebar({ isOpen, onClose, roomId, onCommentClick }: CommentsSidebarProps) {
+const CommentsSidebar = memo(function CommentsSidebar({ isOpen, onClose, roomId, isRoomOwner, onCommentClick }: CommentsSidebarProps) {
     const [comments, setComments] = useState<Comment[]>([])
     const { user } = useUser()
 
@@ -31,37 +32,17 @@ const CommentsSidebar = memo(function CommentsSidebar({ isOpen, onClose, roomId,
     const resolvedComments = useMemo(() => comments.filter(c => c.resolved), [comments])
 
     useEffect(() => {
-        if (!roomId) return
+        if (!roomId || !isOpen) return
 
         const commentsRef = collection(db, "documents", roomId, "comments")
-        // Limit to 50 most recent comments, no metadata changes for better performance
-        const q = query(commentsRef, orderBy("createdAt", "desc"), limit(50))
-
-        let timeoutId: NodeJS.Timeout
-        const unsubscribe = onSnapshot(q, { includeMetadataChanges: false }, (snapshot) => {
-            const fetchedComments: Comment[] = []
-            snapshot.forEach((doc) => {
-                fetchedComments.push({
-                    id: doc.id,
-                    ...doc.data(),
-                } as Comment)
-            })
-
-            // Debounce state updates to reduce re-renders (200ms)
-            clearTimeout(timeoutId)
-            timeoutId = setTimeout(() => {
-                setComments(fetchedComments)
-            }, 200)
-        })
-
-        return () => {
-            clearTimeout(timeoutId)
-            unsubscribe()
-        }
-    }, [roomId])
+        const q = query(commentsRef, orderBy("createdAt", "desc"))
+        return onSnapshot(q, snapshot => {
+            setComments(snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Comment)))
+        }, () => toast.error("Could not load comments"))
+    }, [roomId, isOpen])
 
     const handleResolve = useCallback(async (commentId: string, resolved: boolean) => {
-        const result = await resolveComment(commentId, roomId, resolved)
+        const result = await resolveComment(commentId, roomId, resolved).catch(() => ({ success: false }))
         if (result.success) {
             toast.success(resolved ? "Comment resolved" : "Comment reopened")
         } else {
@@ -72,7 +53,7 @@ const CommentsSidebar = memo(function CommentsSidebar({ isOpen, onClose, roomId,
     const handleDelete = useCallback(async (commentId: string) => {
         if (!confirm("Are you sure you want to delete this comment?")) return
 
-        const result = await deleteComment(commentId, roomId)
+        const result = await deleteComment(commentId, roomId).catch(() => ({ success: false }))
         if (result.success) {
             toast.success("Comment deleted")
         } else {
@@ -81,7 +62,7 @@ const CommentsSidebar = memo(function CommentsSidebar({ isOpen, onClose, roomId,
     }, [roomId])
 
     const CommentCard = ({ comment, showResolveButton }: { comment: Comment, showResolveButton: boolean }) => {
-        const isOwner = user?.emailAddresses[0].emailAddress === comment.createdBy.email
+        const canManage = isRoomOwner || user?.primaryEmailAddress?.emailAddress === comment.createdBy.email
         const commentUserColor = stringToColor(comment.createdBy.email)
 
         return (
@@ -111,22 +92,22 @@ const CommentsSidebar = memo(function CommentsSidebar({ isOpen, onClose, roomId,
                 </div>
 
                 <div className="pl-10 space-y-2">
-                    <div
-                        className="p-2 rounded border-l-4 cursor-pointer hover:opacity-80 transition-opacity"
+                    <button
+                        className="w-full text-left p-2 rounded border-l-4 cursor-pointer hover:opacity-80 transition-opacity"
                         style={{
                             backgroundColor: `${commentUserColor}15`,
                             borderLeftColor: commentUserColor
                         }}
-                        onClick={() => onCommentClick?.(comment.id!)}
+                        onClick={() => onCommentClick?.(comment.highlightedText)}
                         title="Click to view in document"
                     >
-                            <p className="text-xs italic text-muted-foreground">&quot;{comment.highlightedText}&quot;</p>
-                    </div>
+                            <span className="text-xs italic text-muted-foreground">&quot;{comment.highlightedText}&quot;</span>
+                    </button>
 
                     <p className="text-sm">{comment.content}</p>
 
                     <div className="flex items-center gap-2 pt-2">
-                        {showResolveButton && (
+                        {canManage && showResolveButton && (
                             <Button
                                 size="sm"
                                 variant="outline"
@@ -138,7 +119,7 @@ const CommentsSidebar = memo(function CommentsSidebar({ isOpen, onClose, roomId,
                             </Button>
                         )}
 
-                        {!showResolveButton && (
+                        {canManage && !showResolveButton && (
                             <Button
                                 size="sm"
                                 variant="outline"
@@ -149,7 +130,7 @@ const CommentsSidebar = memo(function CommentsSidebar({ isOpen, onClose, roomId,
                             </Button>
                         )}
 
-                        {isOwner && (
+                        {canManage && (
                             <Button
                                 size="sm"
                                 variant="ghost"
@@ -168,7 +149,7 @@ const CommentsSidebar = memo(function CommentsSidebar({ isOpen, onClose, roomId,
 
     return (
         <Sheet open={isOpen} onOpenChange={onClose}>
-            <SheetContent side="right" className="w-[400px] sm:w-[500px] p-0 flex flex-col h-full bg-white dark:bg-[#0f0f0f] border-l border-gray-200 dark:border-gray-800">
+            <SheetContent side="right" className="w-full sm:max-w-[500px] p-0 flex flex-col h-full bg-background break-words">
                 <SheetHeader className="p-6 border-b border-gray-200/50 dark:border-gray-800/50">
                     <SheetTitle className="flex items-center gap-3 text-2xl font-bold tracking-tight">
                         <MessageSquare className="h-6 w-6" />
