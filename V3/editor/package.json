@@ -78,6 +78,9 @@
     "typescript": "^5"
   },
   "overrides": {
+    "jwks-rsa": {
+      "jose": "5.10.0"
+    },
     "@grpc/grpc-js": "^1.13.6",
     "postcss": "^8.5.23",
     "prosemirror-view": "^1.42.3",

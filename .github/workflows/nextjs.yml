@@ -79,5 +79,10 @@ jobs:
               'FIREBASE_SERVICE_ACCOUNT_KEY<<KEYEOF\n' + key + '\nKEYEOF');
           "
 
+      # Vercel functions can disable require(ESM). A Next build alone won't
+      # load Firebase Admin's external auth dependencies under that setting.
+      - name: Smoke test Firebase custom token signing
+        run: node --no-experimental-require-module --test tests/firebase-auth.test.mjs
+
       - name: Build with Next.js
         run: npm run build
