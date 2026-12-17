@@ -828,6 +828,8 @@ function Document({
             } mx-auto transition-[max-width] duration-150 ease-out overflow-x-hidden`}>
                 <div className="min-h-[80vh] overflow-y-auto isolate">
             <Editor
+          key={id}
+          savedText={typeof data.content === "string" ? data.content : ""}
           darkMode={theme === "dark"}
           onEditorReady={setBlockEditor}
           onCommentClick={handleCommentClick}
