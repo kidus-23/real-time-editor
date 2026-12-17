@@ -44,12 +44,13 @@ export default function APIKeySettings({ open, onOpenChange }: APIKeySettingsPro
     const [showKeys, setShowKeys] = useState<Record<string, boolean>>({})
     const [isSaving, setIsSaving] = useState(false)
 
-    // Load API keys from per-user localStorage on mount
+    const userId = user?.id
     useEffect(() => {
-        if (open && user) {
-            setApiKeys(readStoredKeys(user.id))
+        if (open) {
+            setApiKeys(userId ? readStoredKeys(userId) : {})
+            setShowKeys({})
         }
-    }, [open, user?.id])
+    }, [open, userId])
 
     const handleSave = () => {
         setIsSaving(true)

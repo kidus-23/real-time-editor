@@ -12,7 +12,7 @@ import { auth } from "@clerk/nextjs/server";
 
 export type RoomRole = "editor" | "owner";
 
-const ROLE_RANK: Record<string, number> = {
+const ROLE_RANK: Record<RoomRole, number> = {
   editor: 1,
   owner: 2,
 };
@@ -26,7 +26,7 @@ export async function requireRoomAccess(
   roomId: string,
   minRole: RoomRole = "editor"
 ): Promise<string> {
-  if (!roomId || typeof roomId !== "string" || roomId.length > 200) {
+  if (!roomId || typeof roomId !== "string" || roomId.length > 200 || roomId.includes("/") || roomId === "." || roomId === "..") {
     throw new Error("Forbidden");
   }
 
@@ -47,8 +47,8 @@ export async function requireRoomAccess(
     throw new Error("Forbidden");
   }
 
-  const role = (snap.get("role") as string | undefined) ?? "editor";
-  if ((ROLE_RANK[role] ?? 0) < ROLE_RANK[minRole]) {
+  const role: unknown = snap.get("role") ?? "editor";
+  if ((role !== "owner" && role !== "editor") || ROLE_RANK[role] < ROLE_RANK[minRole]) {
     throw new Error("Forbidden");
   }
 

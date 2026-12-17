@@ -1,312 +1,104 @@
-'use client'
+"use client";
 
-import { motion } from "framer-motion"
-import { SignInButton } from "@clerk/nextjs"
-import { useRouter } from "next/navigation"
-import { useInView } from "react-intersection-observer"
-import Link from "next/link"
-import Image from "next/image"
-import TextType from "./TextType"
+import { SignInButton } from "@clerk/nextjs";
+import { ArrowUpRight, Download, Feather, RotateCcw } from "lucide-react";
+import { useRef, useState } from "react";
 
-export default function LandingPage() {
-  const router = useRouter()
+const sample = `The first boat leaves before sunrise. From the dock, the mountains look like folds in a sheet of paper.
 
+By the time we reach the island, the water has turned to gold.`;
+
+function Landscape() {
   return (
-    <main className="min-h-screen bg-white dark:bg-[#0f0f0f] text-[#1a1a1a] dark:text-[#f5f5f5] font-['Recursive','Inter',system-ui]">
-
-      {/* Navbar */}
-      <nav className="flex justify-between items-center p-6 max-w-7xl mx-auto bg-white dark:bg-[#0f0f0f]">
-        <div className="text-3xl font-bold">KEN</div>
-        <ul className="flex gap-6 items-center">
-          <li><a href="#features" className="hover:text-gray-600 dark:hover:text-gray-300 transition-colors cursor-pointer">Features</a></li>
-          <li><a href="#testimonials" className="hover:text-gray-600 dark:hover:text-gray-300 transition-colors cursor-pointer">Testimonials</a></li>
-          <li><Link href="/Documentation.pdf" target="_blank" className="hover:text-gray-600 dark:hover:text-gray-300 transition-colors cursor-pointer">Docs</Link></li>
-          <li>
-            <SignInButton mode="modal">
-              <button className="hover:text-gray-600 dark:hover:text-gray-300 transition-colors">Login</button>
-            </SignInButton>
-          </li>
-          <li>
-            <SignInButton mode="modal">
-              <button className="bg-black text-white dark:bg-white dark:text-black px-4 py-2 rounded-md hover:bg-gray-800 dark:hover:bg-gray-200 transition-colors">
-                Get Started
-              </button>
-            </SignInButton>
-          </li>
-        </ul>
-      </nav>
-
-      {/* Hero Section - Campsite style */}
-      <section className="relative flex flex-col items-center justify-center text-center py-32 px-6 bg-white dark:bg-[#0f0f0f]">
-        <motion.h1
-          className="text-6xl md:text-8xl font-bold mb-6 leading-[1.05] tracking-tight max-w-5xl"
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-        >
-          <span className="text-[#0f172a] dark:text-white inline-block">
-            <TextType
-              text="Collaborate Create Think — in real time."
-              typingSpeed={90}
-              pauseDuration={2000}
-              showCursor={true}
-              cursorCharacter="_"
-              loop={true}
-              deletingSpeed={50}
-            />
-          </span>
-        </motion.h1>
-        <motion.p
-          className="text-2xl text-[#64748b] dark:text-[#94a3b8] max-w-3xl mb-14 leading-relaxed font-normal"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.2, duration: 0.6 }}
-        >
-          The new standard for thoughtful team collaboration — AI-powered real-time editing, organized and effortless.
-        </motion.p>
-        <motion.div className="flex flex-col sm:flex-row gap-5 mb-20" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }}>
-          <SignInButton mode="modal">
-            <button className="bg-[#0f172a] hover:bg-[#1e293b] dark:bg-white dark:hover:bg-[#f1f5f9] text-white dark:text-[#0f172a] px-8 py-4 rounded-lg transition-colors font-semibold text-base">Start for free</button>
-          </SignInButton>
-          <button onClick={() => router.push("/about")} className="text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white px-8 py-4 transition-colors font-semibold text-base">
-            Watch demo →
-          </button>
-        </motion.div>
-
-        {/* Live presence indicator */}
-        <motion.div
-          className="inline-flex items-center gap-3"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
-        >
-          <div className="flex -space-x-2">
-            <div className="w-8 h-8 rounded-full bg-[#3b82f6] dark:bg-[#60a5fa]"></div>
-            <div className="w-8 h-8 rounded-full bg-[#10b981] dark:bg-[#34d399]"></div>
-            <div className="w-8 h-8 rounded-full bg-[#f59e0b] dark:bg-[#fbbf24]"></div>
-          </div>
-          <span className="text-sm text-[#64748b] dark:text-[#94a3b8]">
-            <strong className="text-[#0f172a] dark:text-white font-semibold">3 people</strong> editing now
-          </span>
-        </motion.div>
-      </section>
-
-      {/* Features Section */}
-      <FeaturesSection />
-
-      {/* Testimonials */}
-      <TestimonialsSection />
-
-      {/* CTA Section */}
-      <CTASection />
-
-      {/* Footer */}
-      <footer className="py-20 bg-white dark:bg-[#0f0f0f] text-[#6b7280] dark:text-[#9ca3af] text-center">
-        <div className="flex justify-center gap-8 mb-8 text-sm">
-          <a href="#" className="hover:text-[#1a1a1a] dark:hover:text-[#f5f5f5] transition-colors font-medium">About</a>
-          <Link href="/Documentation.pdf" target="_blank" className="hover:text-[#1a1a1a] dark:hover:text-[#f5f5f5] transition-colors font-medium">Docs</Link>
-          <a href="#" className="hover:text-[#1a1a1a] dark:hover:text-[#f5f5f5] transition-colors font-medium">Privacy</a>
-          <a href="#" className="hover:text-[#1a1a1a] dark:hover:text-[#f5f5f5] transition-colors font-medium">Contact</a>
-        </div>
-        <div className="text-xs">&copy; 2025 KEN. All rights reserved.</div>
-      </footer>
-    </main>
-  )
+    <svg viewBox="0 0 600 180" className="w-full" aria-hidden="true">
+      <defs>
+        <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(31)">
+          <path d="M0 0V4" stroke="#29271f" strokeWidth="1.7" />
+        </pattern>
+      </defs>
+      <path fill="#f6f0df" d="M0 0H600V180H0z" />
+      <circle cx="373" cy="89" r="65" fill="#efac38" />
+      <path fill="#ccc6b6" d="M0 57L75 83 161 41 198 56 232 48 320 98 405 83 459 59 520 69 600 20V131H0Z" />
+      <path fill="#fcf8ea" d="M0 14L110 55 156 54 260 95 310 104 332 119 445 92 487 66 600 40V180H0Z" />
+      <path fill="url(#hatch)" d="M0 14L110 55 156 54 260 95 310 104 332 119H0ZM379 119L445 92 487 66 600 40V119Z" />
+      <path fill="#34362f" d="M0 48L48 68 95 72 164 113 243 128H0ZM600 61L532 85 502 107 425 126H600Z" />
+      <path d="M318 126h91m-73 6h54m-30 7h42m-78 9h67m-27 7h38m-67 9h47m-12 8h26" stroke="#edb044" strokeWidth="3" />
+      <path d="M0 134H186M65 139H249M0 147H151M20 157H82M450 130H600M477 143H573M421 151H600M266 157H310M495 167H600M122 167H231" stroke="#676457" />
+      <path d="M252 144h42l-7 6h-28zm19-4v-28l-14 28zm3 0v-19l11 19z" fill="#29271f" />
+      <path d="M211 28q6 0 10 5 4-7 12-7m4 17q5 0 8 4 3-5 9-5m7-20q6 0 9 4 3-5 9-5" stroke="#34362f" strokeWidth="2" fill="none" />
+    </svg>
+  );
 }
 
-// Features Section - Full-width sections with subtle tints
-function FeaturesSection() {
-  const [ref, inView] = useInView({ triggerOnce: true, threshold: 0.1 })
-
+function Manuscript() {
+  const [text, setText] = useState(sample);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const words = text.match(/\S+/g)?.length ?? 0;
+  function download() {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "field-notes.txt";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   return (
-    <>
-      {/* Feature 1: Real-time */}
-      <section id="features" ref={ref} className="py-32 px-6 bg-[#fafafa] dark:bg-[#0a0a0a]">
-        <motion.div 
-          className="max-w-[1400px] mx-auto"
-          initial={{ opacity: 0, y: 20 }}
-          animate={inView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.6 }}
-        >
-          <h3 className="text-base font-semibold text-[#3b82f6] dark:text-[#60a5fa] mb-6 uppercase tracking-wider">Real-time collaboration</h3>
-          <h2 className="text-5xl md:text-7xl font-bold text-[#0f172a] dark:text-white mb-8 max-w-4xl leading-[1.1]">
-            Write together, see changes instantly
-          </h2>
-          <p className="text-xl text-[#64748b] dark:text-[#94a3b8] max-w-2xl leading-relaxed mb-16">
-            Multiple cursors, live presence indicators, and seamless sync. Every keystroke updates instantly across all devices.
-          </p>
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={inView ? { opacity: 1, y: 0 } : {}}
-            transition={{ delay: 0.3, duration: 0.6 }}
-          >
-            <video
-              src="/smartai.mp4"
-              className="w-full h-auto"
-              autoPlay
-              loop
-              muted
-              playsInline
-            >
-              Your browser does not support the video tag.
-            </video>
-          </motion.div>
-        </motion.div>
-      </section>
-
-      {/* Feature 2: AI */}
-      <section className="py-32 px-6 bg-white dark:bg-[#0f0f0f]">
-        <motion.div 
-          className="max-w-[1400px] mx-auto"
-          initial={{ opacity: 0, y: 20 }}
-          animate={inView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.6, delay: 0.2 }}
-        >
-          <h3 className="text-base font-semibold text-[#8b5cf6] dark:text-[#a78bfa] mb-6 uppercase tracking-wider">AI-powered</h3>
-          <h2 className="text-5xl md:text-7xl font-bold text-[#0f172a] dark:text-white mb-16 max-w-4xl leading-[1.1]">
-            Smart features that enhance your workflow
-          </h2>
-          <div className="grid md:grid-cols-3 gap-16">
-            <div>
-              <h4 className="text-2xl font-bold text-[#0f172a] dark:text-white mb-3">Summarize</h4>
-              <p className="text-lg text-[#64748b] dark:text-[#94a3b8] leading-relaxed">Get instant document summaries with key takeaways</p>
-            </div>
-            <div>
-              <h4 className="text-2xl font-bold text-[#0f172a] dark:text-white mb-3">Translate</h4>
-              <p className="text-lg text-[#64748b] dark:text-[#94a3b8] leading-relaxed">50+ languages, instant translation in your editor</p>
-            </div>
-            <div>
-              <h4 className="text-2xl font-bold text-[#0f172a] dark:text-white mb-3">Chat</h4>
-              <p className="text-lg text-[#64748b] dark:text-[#94a3b8] leading-relaxed">Ask questions, get answers from your documents</p>
-            </div>
-          </div>
-        </motion.div>
-      </section>
-
-      {/* Feature 3: Organization */}
-      <section className="py-32 px-6 bg-[#f5f5f5] dark:bg-[#0d0d0d]">
-        <motion.div 
-          className="max-w-[1400px] mx-auto grid md:grid-cols-2 gap-16 items-center"
-          initial={{ opacity: 0, y: 20 }}
-          animate={inView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.6, delay: 0.4 }}
-        >
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={inView ? { opacity: 1, y: 0 } : {}}
-            transition={{ delay: 0.6, duration: 0.6 }}
-            className="w-full h-auto rounded-lg overflow-hidden shadow-2xl"
-          >
-            <Image
-              src="/graph.gif"
-              alt="Knowledge Graph Visualization"
-              className="w-full h-auto object-cover"
-              width={1200}
-              height={675}
-              priority
-            />
-          </motion.div>
-          <div>
-            <h3 className="text-base font-semibold text-[#10b981] dark:text-[#34d399] mb-6 uppercase tracking-wider">Stay organized</h3>
-            <h2 className="text-5xl md:text-7xl font-bold text-[#0f172a] dark:text-white mb-8 leading-[1.1]">
-              Knowledge graph connects your ideas
-            </h2>
-            <p className="text-xl text-[#64748b] dark:text-[#94a3b8] max-w-2xl leading-relaxed">
-              Visualize relationships between documents and concepts. Never lose track of your knowledge again.
-            </p>
-          </div>
-        </motion.div>
-      </section>
-    </>
-  )
-}
-
-// Testimonials - Full-width with subtle tint
-function TestimonialsSection() {
-  const [ref, inView] = useInView({ triggerOnce: true, threshold: 0.2 })
-
-  const testimonials = [
-    { quote: "KEN is the perfect tool for async collaboration. Our distributed team stays in sync without constant meetings.", name: "Elon Musk", role: "Product Lead", image: "/testpro2.jpg" },
-    { quote: "The AI features are game-changing. Summarization and translation save us hours every week.", name: "Kidus Mesfin", role: "Backend Developer", image: "/testpro.jpg" },
-    { quote: "Real-time editing that actually works. No conflicts, no confusion, just seamless collaboration.", name: "Emily Rodriguez", role: "Engineering Manager", image: "/testpro3.jpg" }
-  ]
-
-  return (
-    <section id="testimonials" ref={ref} className="py-32 px-6 bg-white dark:bg-[#0f0f0f]">
-      <div className="max-w-[1400px] mx-auto">
-        <motion.div 
-          className="mb-24"
-          initial={{ opacity: 0 }} 
-          animate={inView ? { opacity: 1 } : {}} 
-          transition={{ duration: 0.6 }}
-        >
-          <h2 className="text-5xl md:text-6xl font-bold text-[#0f172a] dark:text-white mb-4">
-            Loved by teams everywhere
-          </h2>
-        </motion.div>
-
-        <div className="grid md:grid-cols-3 gap-20">
-          {testimonials.map((t, i) => (
-            <motion.div
-              key={i}
-              initial={{ opacity: 0, y: 20 }}
-              animate={inView ? { opacity: 1, y: 0 } : {}}
-              transition={{ delay: i * 0.1, duration: 0.5 }}
-              className="flex flex-col items-center text-center"
-            >
-              <motion.div 
-                className="w-20 h-20 rounded-full overflow-hidden mb-8 ring-4 ring-[#3b82f6] dark:ring-[#60a5fa] shadow-lg"
-                initial={{ scale: 0 }}
-                animate={inView ? { scale: 1 } : {}}
-                transition={{ delay: i * 0.1 + 0.3, duration: 0.5 }}
-              >
-                <Image
-                  src={t.image}
-                  alt={`${t.name}'s profile picture`}
-                  width={80}
-                  height={80}
-                  className="w-full h-full object-cover"
-                />
-              </motion.div>
-              <p className="text-xl text-[#0f172a] dark:text-white mb-10 leading-relaxed">
-                &ldquo;{t.quote}&rdquo;
-              </p>
-              <div>
-                <p className="font-semibold text-[#0f172a] dark:text-white text-lg">{t.name}</p>
-                <p className="text-[#64748b] dark:text-[#94a3b8]">{t.role}</p>
-              </div>
-            </motion.div>
-          ))}
-        </div>
+    <section id="demo" aria-label="Try the editor" className="min-w-0 border border-stone-300 bg-[#fffefa] text-[#26241e] shadow-[5px_6px_0_#ebe5d8,6px_7px_0_#cdc6b8,0_18px_44px_#39250812]">
+      <div className="flex items-center gap-2 border-b border-stone-200 px-4 py-2 text-sm">
+        <Feather size={17} /><span className="me-auto font-medium">Sample draft</span>
+        <button aria-label="Reset sample" title="Reset sample" disabled={text === sample}
+          onClick={() => { setText(sample); field.current?.focus(); }} className="p-3 hover:bg-amber-100 disabled:opacity-40"><RotateCcw size={17} /></button>
+        <button onClick={download} disabled={!text} className="flex items-center gap-2 p-2 hover:bg-amber-100 disabled:opacity-40"><Download size={16} /> Save .txt</button>
+      </div>
+      <div className="px-5 pt-6 sm:px-10 sm:pt-8">
+        <Landscape />
+        <h2 className="mb-3 mt-6 font-serif text-3xl tracking-tight sm:text-4xl">Across Lake Tana</h2>
+        <textarea aria-label="Edit the sample draft" ref={field} value={text} onChange={e => setText(e.target.value)}
+          className="min-h-44 w-full resize-y bg-transparent font-serif text-lg leading-relaxed caret-amber-700 outline-offset-4 focus-visible:outline-amber-700" />
+      </div>
+      <div className="flex justify-between gap-3 border-t border-stone-200 px-5 py-4 text-xs text-stone-600">
+        <span>Editable demo · Not saved online</span><span className="tabular-nums">{words} {words === 1 ? "word" : "words"}</span>
       </div>
     </section>
-  )
+  );
 }
 
-// CTA Section - Campsite style
-function CTASection() {
-  const [ref, inView] = useInView({ triggerOnce: true, threshold: 0.2 })
+export default function LandingPage() {
   return (
-    <section ref={ref} className="py-32 px-6 bg-[#fafafa] dark:bg-[#0a0a0a]">
-      <motion.div 
-        className="max-w-[1000px] mx-auto text-center"
-        initial={{ opacity: 0, y: 20 }} 
-        animate={inView ? { opacity: 1, y: 0 } : {}}
-        transition={{ duration: 0.6 }}
-      >
-        <h2 className="text-6xl md:text-7xl font-bold mb-8 text-[#0f172a] dark:text-white leading-[1.05]">
-          Ready to start?
-        </h2>
-        <p className="text-xl text-[#64748b] dark:text-[#94a3b8] mb-12 max-w-2xl mx-auto">
-          Join teams using KEN to collaborate better, think clearer, and ship faster.
-        </p>
-        <SignInButton mode="modal">
-          <button className="bg-[#0f172a] hover:bg-[#1e293b] dark:bg-white dark:hover:bg-[#f1f5f9] text-white dark:text-[#0f172a] px-8 py-4 rounded-lg transition-colors font-semibold text-base">
-            Start for free
-          </button>
-        </SignInButton>
-        <p className="mt-6 text-sm text-[#94a3b8]">Free forever · No credit card required</p>
-      </motion.div>
-    </section>
-  )
+    <div lang="en" dir="ltr" className="min-h-screen bg-[#f7f4ec] px-5 text-[#25241f] selection:bg-amber-200 sm:px-10 dark:bg-[#191916] dark:text-[#f7f4ec] [&_button]:cursor-pointer [&_button:disabled]:cursor-default [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-amber-700">
+      <header className="mx-auto flex max-w-[1240px] items-center gap-6 border-b border-stone-400/50 py-5">
+        <span className="me-auto font-serif text-4xl font-bold tracking-tight">Ken<span className="text-amber-600">.</span></span>
+        <a className="hidden text-sm hover:underline sm:block" href="#features">Features</a>
+        <a className="text-sm hover:underline" href="/Documentation.pdf">Docs</a>
+        <SignInButton mode="modal"><button className="rounded-md border border-current px-5 py-2 text-sm font-medium hover:underline">Sign in</button></SignInButton>
+      </header>
+      <main className="mx-auto max-w-[1240px]">
+        <div className="grid items-center gap-12 py-12 lg:grid-cols-[1fr_1.07fr] lg:gap-[6vw] lg:py-20">
+          <div>
+            <h1 className="font-serif text-[clamp(3.5rem,7.4vw,6rem)] leading-[1.01] tracking-[-0.04em]">Write on the<br /><em className="decoration-amber-500 underline decoration-[.055em] underline-offset-[.1em]">same page.</em></h1>
+            <p className="mt-8 max-w-md text-lg leading-relaxed text-stone-700 dark:text-stone-300">Write together in real time, leave comments in the margins and return to any saved draft.</p>
+            <div className="mt-8 flex flex-wrap items-center gap-6">
+              <SignInButton mode="modal"><button className="flex items-center gap-4 rounded-md bg-[#27251f] px-6 py-4 font-medium text-white hover:bg-stone-700 dark:bg-amber-200 dark:text-stone-950">Start writing <ArrowUpRight size={18} /></button></SignInButton>
+              <button className="py-3 underline underline-offset-4" onClick={() => document.querySelector<HTMLTextAreaElement>("#demo textarea")?.focus()}>Try the demo</button>
+            </div>
+          </div>
+          <Manuscript />
+        </div>
+        <section id="features" className="grid gap-8 border-y border-stone-400/50 py-14 lg:grid-cols-[2fr_3fr]">
+          <h2 className="font-serif text-4xl tracking-tight">From draft to review</h2>
+          <dl className="divide-y divide-stone-400/50">
+            {[
+              ["Write together", "Invite collaborators by email. See their cursors as they edit and reply to comments beside the text."],
+              ["Review a revision", "Open version history to compare drafts or restore an earlier version."],
+              ["Ask about the text", "Use the AI assistant to summarize a long document, translate passages or generate questions."],
+              ["Trace an idea", "Tag related documents and explore connections in the knowledge graph."],
+            ].map(([heading, detail]) => <div key={heading} className="grid gap-2 py-5 first:pt-0 sm:grid-cols-[1fr_2fr]">
+              <dt className="font-semibold">{heading}</dt><dd className="leading-relaxed text-stone-700 dark:text-stone-300">{detail}</dd>
+            </div>)}
+          </dl>
+        </section>
+      </main>
+      <footer className="mx-auto flex max-w-[1240px] justify-between py-8 text-sm"><span>Ken</span><a className="underline" href="https://github.com/kidus-23/real-time-editor">Source on GitHub</a></footer>
+    </div>
+  );
 }

@@ -37,7 +37,7 @@ export async function createNewDocument() {
     batch.set(userRoomRef, {
       userId: sessionClaims.email,
       role: "owner",
-      createAt: timestamp,
+      createdAt: timestamp,
       roomId: docRef.id,
       lastOpened: timestamp,
     });
@@ -140,14 +140,8 @@ export async function removeUserFromDocument(roomId: string, email: string) {
 }
 
 export async function updateLastOpened(roomId: string) {
-  const session = await auth();
-  if (!session || !session.sessionClaims?.email) {
-    throw new Error("Unauthorized");
-  }
-
-  const email = session.sessionClaims.email as string;
-
   try {
+    const email = await requireRoomAccess(roomId);
     await adminDB
       .collection("users")
       .doc(email)

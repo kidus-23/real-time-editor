@@ -3,12 +3,15 @@
 import { useUser } from "@clerk/nextjs"
 import Header from "@/components/Header"
 import Sidebar from "@/components/Sidebar"
-import Chatbar from "@/components/Chatbar"
+import dynamic from "next/dynamic"
+import { Workspace } from "@/contexts/Workspace"
 import { usePathname } from "next/navigation"
 import { useZenMode } from "@/contexts/ZenModeContext"
 
+const Chatbar = dynamic(() => import("@/components/Chatbar"), { ssr: false })
+
 export default function LayoutWrapper({ children }: { children: React.ReactNode }) {
-    const { isSignedIn } = useUser()
+    const { isSignedIn, user } = useUser()
     const pathname = usePathname()
     const { zenMode } = useZenMode()
 
@@ -20,15 +23,15 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
     }
 
     return (
-        <>
+        <Workspace email={user?.emailAddresses[0]?.emailAddress} key={user?.id}>
             {!zenMode && <Header />}
-            <div className="flex min-h-screen">
+            <div className="flex min-h-[calc(100dvh-69px)]">
                 {!zenMode && <Sidebar />}
-                <div className="flex-1 bg-gray-100 dark:bg-gray-900 overflow-y-auto scrollbar-hide">
+                <div className="min-w-0 flex-1 bg-background">
                     {children}
                 </div>
             </div>
             {!zenMode && <Chatbar />}
-        </>
+        </Workspace>
     )
 }

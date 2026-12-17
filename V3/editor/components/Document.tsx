@@ -108,7 +108,7 @@ function Document({
   // effect, reset the timer and compared the new value with itself.
   const lastSavedRef = useRef({ content: "", title: "" });
   const snapshotDocIdRef = useRef("");
-  const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const latestDraft = useRef(lastSavedRef.current);
   const isOwner = useOwner();
   const { theme } = useTheme();
   const { user } = useUser();
@@ -290,19 +290,24 @@ function Document({
   }, [id]);
 
   useEffect(() => {
-    if (!data || !user) return;
-
-    const currentContent = typeof data.content === "string" ? data.content : "";
-    const currentTitle = typeof data.title === "string" ? data.title : "";
-
+    if (!data) return;
+    latestDraft.current = {
+      content: typeof data.content === "string" ? data.content : "",
+      title: typeof data.title === "string" ? data.title : "",
+    };
     if (snapshotDocIdRef.current !== id) {
       snapshotDocIdRef.current = id;
-      lastSavedRef.current = { content: currentContent, title: currentTitle };
+      lastSavedRef.current = latestDraft.current;
     }
+  }, [data, id]);
 
+  useEffect(() => {
+    if (!user) return;
     const autoSaveInterval = 5 * 60 * 1000;
 
     const createSnapshot = async () => {
+      if (snapshotDocIdRef.current !== id) return;
+      const { content: currentContent, title: currentTitle } = latestDraft.current;
       if (
         currentContent !== lastSavedRef.current.content ||
         currentTitle !== lastSavedRef.current.title
@@ -319,7 +324,9 @@ function Document({
             userName: user.fullName || user.username || user.id,
           });
 
-          lastSavedRef.current = { content: currentContent, title: currentTitle };
+          if (snapshotDocIdRef.current === id) {
+            lastSavedRef.current = { content: currentContent, title: currentTitle };
+          }
 
           console.log("Auto-saved document snapshot");
         } catch (error) {
@@ -328,18 +335,9 @@ function Document({
       }
     };
 
-    if (autoSaveTimerRef.current) {
-      clearInterval(autoSaveTimerRef.current);
-    }
-
-    autoSaveTimerRef.current = setInterval(createSnapshot, autoSaveInterval);
-
-    return () => {
-      if (autoSaveTimerRef.current) {
-        clearInterval(autoSaveTimerRef.current);
-      }
-    };
-  }, [id, data?.content, data?.title, user]);
+    const timer = setInterval(createSnapshot, autoSaveInterval);
+    return () => clearInterval(timer);
+  }, [id, user]);
 
   useEffect(() => {
     const cleanupOldVersions = async () => {
@@ -530,21 +528,22 @@ function Document({
   return (
     <div className="min-h-screen w-full bg-white dark:bg-[#0f0f0f] transition-colors duration-300">
       {/* Header with document controls */}
-      <header className="sticky top-0 z-10 bg-white dark:bg-[#0f0f0f] border-b border-gray-200 dark:border-gray-800 px-6 py-3 transition-all duration-300">
+      <header className={`sticky ${zenMode ? "top-0" : "top-[69px]"} z-10 bg-white dark:bg-[#0f0f0f] border-b px-3 sm:px-6 py-3`}>
         <div className="w-full">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             {/* Document title form */}
             <form
               ref={titleFormRef}
-              className="flex-1 flex items-center gap-3 group relative"
+              className="min-w-0 flex-[1_1_20rem] flex items-center gap-2 group relative"
               onSubmit={updateTitle}
             >
               <Input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                className="font-bold text-3xl border-0 hover:bg-gray-100/40 dark:hover:bg-gray-800/40 focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:border-0 bg-transparent px-3 py-2 h-auto w-full max-w-3xl tracking-tight transition-all rounded-lg"
+                aria-label={t("document.placeholders.title")}
+                maxLength={1000}
+                className="font-serif text-2xl md:text-3xl border-0 shadow-none hover:bg-stone-100 dark:hover:bg-stone-800 bg-transparent px-2 h-auto min-w-0 tracking-tight"
                 placeholder={t("document.placeholders.title")}
-                style={{ fontFamily: "'Recursive', 'Inter', system-ui", fontWeight: 700 }}
               />
               <Button
                 disabled={isUpdating}
@@ -557,7 +556,7 @@ function Document({
               </Button>
             </form>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               {/* ============================================
                   UNDO/REDO BUTTONS - CORRECT IMPLEMENTATION
                   ============================================

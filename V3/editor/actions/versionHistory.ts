@@ -19,7 +19,7 @@ export async function createSnapshot(
     return { success: false, error: "Authentication error" };
   }
 
-  const userId = (session as any)?.userId;
+  const userId = session.userId;
   if (!userId) {
     return { success: false, error: "Not authenticated" };
   }
@@ -77,7 +77,7 @@ export async function cleanupOldVersions(documentId: string) {
     return { success: false, error: "Authentication error" };
   }
 
-  const userId = (session as any)?.userId;
+  const userId = session.userId;
   if (!userId) {
     return { success: false, error: "Not authenticated" };
   }
@@ -126,7 +126,7 @@ export async function restoreVersion(documentId: string, versionId: string) {
     return { success: false, error: "Authentication error" };
   }
 
-  const userId = (session as any)?.userId;
+  const userId = session.userId;
   if (!userId) {
     return { success: false, error: "Not authenticated" };
   }

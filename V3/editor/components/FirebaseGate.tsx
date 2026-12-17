@@ -25,9 +25,16 @@ export default function FirebaseGate({
     children: React.ReactNode;
 }) {
     const { user, isLoaded } = useUser();
-    const [status, setStatus] = useState<GateStatus>("loading");
-
     const clerkEmail = user?.emailAddresses[0]?.emailAddress ?? null;
+    if (!isLoaded) return <div className="min-h-screen grid place-items-center bg-background" aria-busy="true">
+        <span className="font-serif text-4xl motion-safe:animate-pulse">Ken<span className="text-amber-600">.</span></span>
+    </div>;
+    return !user ? <>{children}</> :
+        <SessionGate key={user?.id + ":" + clerkEmail} email={clerkEmail}>{children}</SessionGate>;
+}
+
+function SessionGate({ children, email: clerkEmail }: { children: React.ReactNode; email: string | null }) {
+    const [status, setStatus] = useState<GateStatus>("loading");
 
     const mintAndSignIn = useCallback(async () => {
         const res = await fetch("/api/firebase-auth", { method: "POST" });
@@ -42,8 +49,6 @@ export default function FirebaseGate({
     }, []);
 
     useEffect(() => {
-        if (!isLoaded) return;
-
         let cancelled = false;
         let handledInitial = false;
 
@@ -62,11 +67,7 @@ export default function FirebaseGate({
 
             if (!handledInitial) {
                 handledInitial = true;
-                if (!user) {
-                    // Not signed in to Clerk — Clerk's own middleware handles
-                    // gating; don't block the redirect UX on Firebase.
-                    setStatus("ready");
-                } else if (fbUser?.uid === clerkEmail) {
+                if (fbUser?.uid === clerkEmail) {
                     // Restored Firebase session for this same user — skip mint.
                     setStatus("ready");
                 } else {
@@ -78,7 +79,7 @@ export default function FirebaseGate({
 
             // Session changed while the app is open (e.g. sign-in modal):
             // re-establish the bridge when the Firebase identity is wrong.
-            if (user && fbUser?.uid !== clerkEmail) {
+            if (fbUser?.uid !== clerkEmail) {
                 setStatus("loading");
                 void run();
             }
@@ -88,7 +89,7 @@ export default function FirebaseGate({
             cancelled = true;
             unsubscribe?.();
         };
-    }, [isLoaded, user?.id, clerkEmail, mintAndSignIn]);
+    }, [clerkEmail, mintAndSignIn]);
 
     if (status === "ready") {
         return <>{children}</>;

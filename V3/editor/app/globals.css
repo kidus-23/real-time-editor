@@ -327,14 +327,6 @@
   color: #f9fafb !important;
 }
 
-/* Owner/Editor status text styling */
-.dark .text-gray-600,
-.dark div:has-text("Owner"),
-.dark div:has-text("Editor") {
-  color: white !important;
-  font-weight: 500 !important;
-}
-
 /* Specific targeting for owner/editor status */
 .dark .flex.items-center.text-sm.text-gray-600 {
   color: white !important;

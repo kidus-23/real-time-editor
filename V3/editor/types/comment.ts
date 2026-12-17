@@ -14,7 +14,7 @@ export interface Comment {
         end: number;
     };
     createdBy: CommentAuthor;
-    createdAt: any; // Firestore timestamp
+    createdAt: import("firebase/firestore").Timestamp | null;
     resolved: boolean;
     roomId: string;
 }
