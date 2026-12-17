@@ -13,7 +13,6 @@ import { Button } from "./ui/button";
 import {
   doc,
   updateDoc,
-  setDoc,
   collection,
   Timestamp,
   getDocs,
@@ -37,7 +36,7 @@ import {
   Plus,
   Wand2,
   MessageSquare,
-  ChevronRight,
+  Tags,
   Clock,
   FileText,
   Users2,
@@ -55,7 +54,7 @@ import CommentsSidebar from "./CommentsSidebar";
 import AddCommentDialog from "./AddCommentDialog";
 import InlineTableOfContents from "./InlineTableOfContents";
 import { query, where, onSnapshot } from "firebase/firestore";
-import { Comment } from "@/types/comment";
+import { toast } from "sonner";
 import { useUser } from "@clerk/nextjs";
 import {
   DropdownMenu,
@@ -74,6 +73,8 @@ import {
 } from "./ui/tooltip";
 import { useZenMode } from "@/contexts/ZenModeContext";
 import VersionHistory from "./VersionHistory";
+import { saveCheckpoint } from "@/lib/checkpoint";
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "./ui/sheet";
 import * as Y from "yjs";
 
@@ -100,15 +101,15 @@ function Document({
   const [isAddCommentDialogOpen, setIsAddCommentDialogOpen] = useState(false);
   const [selectedText, setSelectedText] = useState("");
   const [activeCommentsCount, setActiveCommentsCount] = useState(0);
-  const [allComments, setAllComments] = useState<Comment[]>([]);
-  const [highlightedCommentId, setHighlightedCommentId] = useState<
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [filesOpen, setFilesOpen] = useState(false);
+  const [highlightedText, setHighlightedText] = useState<
     string | null
   >(null);
-  // Keep the snapshot baseline in a ref: setting React state here re-ran this
-  // effect, reset the timer and compared the new value with itself.
-  const lastSavedRef = useRef({ content: "", title: "" });
-  const snapshotDocIdRef = useRef("");
-  const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const latestTitle = useRef("");
   const isOwner = useOwner();
   const { theme } = useTheme();
   const { user } = useUser();
@@ -177,37 +178,6 @@ function Document({
   }, [undoManager]);
 
   // ============================================
-  // KEYBOARD SHORTCUTS FOR UNDO/REDO
-  // ============================================
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Handle Ctrl+Z (Undo)
-      if (e.ctrlKey && e.key === "z" && !e.shiftKey) {
-        e.preventDefault();
-        if (undoManager && undoManager.canUndo()) {
-          undoManager.undo();
-        }
-        return;
-      }
-
-      // Handle Ctrl+Y or Ctrl+Shift+Z (Redo)
-      if (
-        (e.ctrlKey && e.key === "y") ||
-        (e.ctrlKey && e.shiftKey && e.key === "z")
-      ) {
-        e.preventDefault();
-        if (undoManager && undoManager.canRedo()) {
-          undoManager.redo();
-        }
-        return;
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [undoManager]);
-
-  // ============================================
   // REMOVED: Incorrect useEffect that caused the error
   // ============================================
   // THIS CODE WAS DELETED (DO NOT ADD IT BACK):
@@ -263,14 +233,6 @@ function Document({
       (snapshot) => {
         setActiveCommentsCount(snapshot.size);
 
-        const comments: Comment[] = [];
-        snapshot.forEach((doc) => {
-          comments.push({
-            id: doc.id,
-            ...doc.data(),
-          } as Comment);
-        });
-        setAllComments(comments);
       },
       (error) => {
         console.error("Error fetching comments:", error);
@@ -290,56 +252,26 @@ function Document({
   }, [id]);
 
   useEffect(() => {
-    if (!data || !user) return;
+    latestTitle.current = data?.title || "Untitled";
+  }, [data?.title]);
 
-    const currentContent = typeof data.content === "string" ? data.content : "";
-    const currentTitle = typeof data.title === "string" ? data.title : "";
-
-    if (snapshotDocIdRef.current !== id) {
-      snapshotDocIdRef.current = id;
-      lastSavedRef.current = { content: currentContent, title: currentTitle };
-    }
-
-    const autoSaveInterval = 5 * 60 * 1000;
-
-    const createSnapshot = async () => {
-      if (
-        currentContent !== lastSavedRef.current.content ||
-        currentTitle !== lastSavedRef.current.title
-      ) {
-        try {
-          const versionRef = doc(collection(db, "documents", id, "versions"));
-          await setDoc(versionRef, {
-            content: currentContent,
-            title: currentTitle,
-            timestamp: Timestamp.now(),
-            // Must match request.auth.uid under firestore.rules (the
-            // Clerk->Firebase bridge mints the token with uid = email).
-            userId: user.emailAddresses[0].emailAddress,
-            userName: user.fullName || user.username || user.id,
-          });
-
-          lastSavedRef.current = { content: currentContent, title: currentTitle };
-
-          console.log("Auto-saved document snapshot");
-        } catch (error) {
-          console.error("Error creating snapshot:", error);
-        }
+  useEffect(() => {
+    if (!blockEditor) return;
+    let dirty = false;
+    const unsubscribe = blockEditor.onChange(() => { dirty = true; }, false);
+    const timer = setInterval(async () => {
+      if (!dirty) return;
+      dirty = false;
+      try {
+        const result = await saveCheckpoint(id, latestTitle.current, blockEditor);
+        if (!result.success) throw new Error(result.error);
+      } catch {
+        dirty = true;
+        toast.error("Automatic snapshot failed. Will retry in five minutes.");
       }
-    };
-
-    if (autoSaveTimerRef.current) {
-      clearInterval(autoSaveTimerRef.current);
-    }
-
-    autoSaveTimerRef.current = setInterval(createSnapshot, autoSaveInterval);
-
-    return () => {
-      if (autoSaveTimerRef.current) {
-        clearInterval(autoSaveTimerRef.current);
-      }
-    };
-  }, [id, data?.content, data?.title, user]);
+    }, 5 * 60 * 1000);
+    return () => { clearInterval(timer); unsubscribe(); };
+  }, [id, blockEditor]);
 
   useEffect(() => {
     const cleanupOldVersions = async () => {
@@ -356,9 +288,7 @@ function Document({
         );
         const snapshot = await getDocs(q);
 
-        snapshot.forEach(async (doc) => {
-          await deleteDoc(doc.ref);
-        });
+        await Promise.all(snapshot.docs.map(version => deleteDoc(version.ref)));
 
         console.log(`Cleaned up ${snapshot.size} old versions`);
       } catch (error) {
@@ -370,58 +300,20 @@ function Document({
   }, [id]);
 
   useEffect(() => {
-    if (!highlightedCommentId) {
-      document.querySelectorAll(".comment-highlight-active").forEach((el) => {
-        el.classList.remove("comment-highlight-active");
-      });
-      return;
-    }
-
-    const comment = allComments.find((c) => c.id === highlightedCommentId);
-    if (!comment) return;
-
-    const editorElement = document.querySelector(".bn-container");
-    if (!editorElement) return;
-
-    const textNodes: Node[] = [];
-    const walker = document.createTreeWalker(
-      editorElement,
-      NodeFilter.SHOW_TEXT,
-      null
-    );
-
-    let node;
-    while ((node = walker.nextNode())) {
-      textNodes.push(node);
-    }
-
-    const searchText = comment.highlightedText;
-
-    for (const textNode of textNodes) {
-      const text = textNode.textContent || "";
-      const index = text.indexOf(searchText);
-
-      if (index !== -1 && textNode.parentElement) {
-        textNode.parentElement.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        });
-
-        const parentEl = textNode.parentElement;
-        parentEl.classList.add("comment-highlight-active");
-
-        setTimeout(() => {
-          parentEl.classList.remove("comment-highlight-active");
-          parentEl.style.backgroundColor = "";
-          parentEl.style.borderLeft = "";
-          parentEl.style.paddingLeft = "";
-          setHighlightedCommentId(null);
-        }, 3000);
-
-        break;
-      }
-    }
-  }, [highlightedCommentId, allComments]);
+    if (!highlightedText) return;
+    const quote = highlightedText.split("\n").find(line => line.trim());
+    const block = Array.from(document.querySelectorAll("main .bn-editor .bn-block-content"))
+      .find(el => quote && el.textContent?.includes(quote));
+    if (block) {
+      block.scrollIntoView({ behavior: "smooth", block: "center" });
+      block.classList.add("comment-highlight-active");
+    } else toast.info("The quoted text has changed or was removed.");
+    const timer = setTimeout(() => setHighlightedText(null), 3000);
+    return () => {
+      clearTimeout(timer);
+      block?.classList.remove("comment-highlight-active");
+    };
+  }, [highlightedText]);
 
   if (loading && !data) {
     return (
@@ -463,8 +355,8 @@ function Document({
     if (input.trim()) {
       startTransition(async () => {
         await updateDoc(doc(db, "documents", id), {
-          title: input,
-        });
+          title: input.trim(),
+        }).catch(() => toast.error("Could not save the title."));
       });
     }
   };
@@ -476,9 +368,13 @@ function Document({
       // Atomic array ops: a whole-array write here overwrites tags another
       // collaborator added between their read and our write.
       startTransition(async () => {
-        await updateDoc(doc(db, "documents", id), { tags: arrayUnion(tag) });
+        try {
+          await updateDoc(doc(db, "documents", id), { tags: arrayUnion(tag) });
+          setNewTag(current => current.trim() === tag ? "" : current);
+        } catch {
+          toast.error("Could not add tag.");
+        }
       });
-      setNewTag("");
     }
   };
 
@@ -486,65 +382,51 @@ function Document({
     const tag = (data.tags || [])[index];
     if (!tag) return;
     startTransition(async () => {
-      await updateDoc(doc(db, "documents", id), { tags: arrayRemove(tag) });
+      await updateDoc(doc(db, "documents", id), { tags: arrayRemove(tag) })
+        .catch(() => toast.error("Could not remove tag."));
     });
   };
 
   const handleGenerateTags = async () => {
-    if (!data?.content) {
-      console.error("No content available to generate tags");
-      return;
-    }
-
-    if (!id) {
-      console.error("Document ID is required");
+    const contentToAnalyze = blockEditor?.prosemirrorState.doc.textContent ?? data.content;
+    if (!contentToAnalyze?.trim()) {
+      toast.info("Add content first.");
       return;
     }
 
     setIsGeneratingTags(true);
     try {
-      const contentToAnalyze = data.content;
       const result = await generateTags(id, contentToAnalyze, getUserAPIKeysSync(user?.id).gemini);
       if (!result.success) {
         throw new Error(result.error || "Failed to generate tags");
       }
-      console.log("Tags generated successfully:", result.tags);
-
-      const newTags = result.tags;
-      if (Array.isArray(newTags)) {
-        startTransition(async () => {
-          await updateDoc(doc(db, "documents", id), {
-            tags: newTags,
-          });
-        });
-      }
+      toast.success("Tags generated.");
     } catch (error) {
-      console.error("Failed to generate tags:", error);
+      toast.error(error instanceof Error ? error.message : "Could not generate tags.");
+    } finally {
       setIsGeneratingTags(false);
-      return;
     }
-
-    setIsGeneratingTags(false);
   };
 
   return (
     <div className="min-h-screen w-full bg-white dark:bg-[#0f0f0f] transition-colors duration-300">
       {/* Header with document controls */}
-      <header className="sticky top-0 z-10 bg-white dark:bg-[#0f0f0f] border-b border-gray-200 dark:border-gray-800 px-6 py-3 transition-all duration-300">
+      <header className={`sticky ${zenMode ? "top-0" : "top-[69px]"} z-10 bg-white dark:bg-[#0f0f0f] border-b px-3 sm:px-6 py-3`}>
         <div className="w-full">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             {/* Document title form */}
             <form
               ref={titleFormRef}
-              className="flex-1 flex items-center gap-3 group relative"
+              className="min-w-0 flex-[1_1_20rem] flex items-center gap-2 group relative"
               onSubmit={updateTitle}
             >
               <Input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                className="font-bold text-3xl border-0 hover:bg-gray-100/40 dark:hover:bg-gray-800/40 focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:border-0 bg-transparent px-3 py-2 h-auto w-full max-w-3xl tracking-tight transition-all rounded-lg"
+                aria-label={t("document.placeholders.title")}
+                maxLength={1000}
+                className="font-serif text-2xl md:text-3xl border-0 shadow-none hover:bg-stone-100 dark:hover:bg-stone-800 bg-transparent px-2 h-auto min-w-0 tracking-tight"
                 placeholder={t("document.placeholders.title")}
-                style={{ fontFamily: "'Recursive', 'Inter', system-ui", fontWeight: 700 }}
               />
               <Button
                 disabled={isUpdating}
@@ -557,7 +439,7 @@ function Document({
               </Button>
             </form>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               {/* ============================================
                   UNDO/REDO BUTTONS - CORRECT IMPLEMENTATION
                   ============================================
@@ -623,26 +505,24 @@ function Document({
                 </Tooltip>
               </TooltipProvider>
 
-              <DropdownMenu>
+              <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="hover:scale-105 active:scale-95 transition-transform rounded-full">
+                  <Button aria-label="Document actions" variant="ghost" size="icon" className="hover:scale-105 active:scale-95 transition-transform rounded-full">
                     <MoreHorizontal className="h-5 w-5" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setMembersOpen(true)}>
                     <div className="flex items-center gap-2 w-full">
                       <Users2 className="h-4 w-4" />
-                      <ManageUsers />
+                      {t("manageUsers.button")}
                     </div>
                   </DropdownMenuItem>
 
-                  <DropdownMenuItem>
-                    <div className="flex items-center gap-2 w-full">
-                      <UserPlus className="h-4 w-4" />
-                      <InviteUser />
-                    </div>
-                  </DropdownMenuItem>
+                  {isOwner && <DropdownMenuItem onSelect={() => setInviteOpen(true)}>
+                    <UserPlus className="h-4 w-4" />
+                    {t("inviteUser.button")}
+                  </DropdownMenuItem>}
 
                   <DropdownMenuItem>
                     <div className="flex items-center gap-2 w-full">
@@ -652,12 +532,12 @@ function Document({
                   </DropdownMenuItem>
 
                   {/* Delete Document (Destructive Action) */}
-                  <DropdownMenuItem variant="destructive">
+                  {isOwner && <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
                     <div className="flex items-center gap-2 w-full">
                       <Trash2 className="h-4 w-4" />
-                      <DeleteDocument />
+                      {t("deleteDocument.button")}
                     </div>
-                  </DropdownMenuItem>
+                  </DropdownMenuItem>}
 
                   <DropdownMenuItem
                     onSelect={() => setIsCommentsSidebarOpen(true)}
@@ -675,7 +555,7 @@ function Document({
                     </div>
                   </DropdownMenuItem>
 
-                  <DropdownMenuItem onSelect={() => setIsHistoryOpen(true)}>
+                  <DropdownMenuItem disabled={!blockEditor} onSelect={() => setIsHistoryOpen(true)}>
                     <div className="flex items-center gap-2 w-full">
                       <Clock className="h-4 w-4" />
                       {t("document.menu.versionHistory")}
@@ -683,10 +563,10 @@ function Document({
                   </DropdownMenuItem>
 
                   {/* Import/Export - Direct to Dialog */}
-                  <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                  <DropdownMenuItem disabled={!blockEditor} onSelect={() => setFilesOpen(true)}>
                     <div className="flex items-center gap-2 w-full">
                       <FileText className="h-4 w-4" />
-                      <ImportExportMenu editor={blockEditor} asMenuItem />
+                      {t("importExport.trigger")}
                     </div>
                   </DropdownMenuItem>
                   {/* Full Width Toggle */}
@@ -715,25 +595,27 @@ function Document({
                     </div>
                   </DropdownMenuItem>
 
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <DropdownMenuItem>
-                        <div className="flex items-center justify-between w-full">
-                          <span>Document Tags</span>
-                          <ChevronRight className="h-4 w-4" />
-                        </div>
-                      </DropdownMenuItem>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent side="right" className="w-56">
+                  <DropdownMenuItem onSelect={() => setTagsOpen(true)}>
+                    <Tags className="size-4" /> Document Tags
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {membersOpen && <ManageUsers isOwner={isOwner} onClose={() => setMembersOpen(false)} />}
+      {deleteOpen && isOwner && <DeleteDocument roomId={id} onClose={() => setDeleteOpen(false)} />}
+      <Dialog open={tagsOpen} onOpenChange={setTagsOpen}>
+        <DialogContent className="max-h-[85dvh] overflow-auto">
+          <DialogTitle>Document Tags</DialogTitle>
                       {data.tags && data.tags.length > 0 ? (
                         data.tags.map((tag: string, index: number) => (
-                          <DropdownMenuItem
-                            key={index}
-                            onSelect={(e) => e.preventDefault()}
-                          >
-                            <div className="flex items-center justify-between w-full">
-                              <span>{tag}</span>
+                            <div key={index} className="flex items-center justify-between w-full">
+                              <span className="break-all">{tag}</span>
                               <Button
+                                aria-label={`Remove tag ${tag}`}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleRemoveTag(index);
@@ -745,60 +627,37 @@ function Document({
                                 <X size={14} />
                               </Button>
                             </div>
-                          </DropdownMenuItem>
                         ))
                       ) : (
-                        <DropdownMenuItem disabled>
                           <span className="text-muted-foreground">
                             No tags yet
                           </span>
-                        </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem
-                        onSelect={(e) => e.preventDefault()}
-                        className="focus:bg-transparent hover:bg-transparent"
-                      >
                         <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            if (newTag.trim()) {
-                              handleAddTag(e);
-                            }
-                          }}
+                          onSubmit={handleAddTag}
                           className="flex items-center gap-2 w-full"
-                          onClick={(e) => e.stopPropagation()}
                         >
                           <Input
                             value={newTag}
                             onChange={(e) => setNewTag(e.target.value)}
                             placeholder="Add new tag"
-                            className="h-7"
-                            onClick={(e) => e.stopPropagation()}
-                            onKeyDown={(e) => {
-                              if (e.key === "Escape") {
-                                e.stopPropagation();
-                              }
-                            }}
+                            aria-label="New tag"
+                            maxLength={100}
                           />
                           <Button
                             type="submit"
                             size="icon"
                             variant="ghost"
                             className="h-7 w-7"
-                            disabled={!newTag.trim()}
+                            aria-label="Add tag"
+                            disabled={!newTag.trim() || isUpdating}
                             onClick={(e) => e.stopPropagation()}
                           >
                             <Plus size={14} />
                           </Button>
                         </form>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onSelect={(e) => {
-                          e.preventDefault();
-                          handleGenerateTags();
-                        }}
-                        disabled={isGeneratingTags || !data?.content}
+                      <Button variant="outline" onClick={handleGenerateTags}
+                        disabled={isGeneratingTags || !blockEditor}
                       >
                         <div className="flex items-center gap-2">
                           <Wand2
@@ -808,20 +667,12 @@ function Document({
                           <span>
                             {isGeneratingTags
                               ? "Generating tags..."
-                              : !data?.content
-                                ? "Add content first"
-                                : "Generate Tags with AI"}
+                              : "Generate Tags with AI"}
                           </span>
                         </div>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-        </div>
-      </header>
+                      </Button>
+        </DialogContent>
+      </Dialog>
 
       <main className={`w-full px-4 md:px-8 lg:px-12 py-6 relative ${
                 fullWidth ? 'max-w-full' : 'max-w-[1400px]'
@@ -839,14 +690,17 @@ function Document({
       </main>
 
       {/* Table of Contents - Sticky top-right */}
-      {isTocOpen && <InlineTableOfContents key="toc" containerSelector=".bn-container" />}
+      {isTocOpen && blockEditor && <InlineTableOfContents containerSelector="main .bn-editor" />}
+      {isOwner && <InviteUser roomId={id} isOpen={inviteOpen} setIsOpen={setInviteOpen} />}
+      {blockEditor && <ImportExportMenu key={id} editor={blockEditor} isOpen={filesOpen} setIsOpen={setFilesOpen} />}
 
       <CommentsSidebar
         isOpen={isCommentsSidebarOpen}
         onClose={() => setIsCommentsSidebarOpen(false)}
         roomId={id}
-        onCommentClick={(commentId) => {
-          setHighlightedCommentId(commentId);
+        isRoomOwner={isOwner}
+        onCommentClick={(text) => {
+          setHighlightedText(text);
           setIsCommentsSidebarOpen(false);
         }}
       />

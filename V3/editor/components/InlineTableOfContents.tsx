@@ -18,6 +18,7 @@ export default function InlineTableOfContents({
   containerSelector = '.bn-container'
 }: InlineTableOfContentsProps) {
   const [headings, setHeadings] = useState<Heading[]>([]);
+  const [open, setOpen] = useState(true);
   const [activeId, setActiveId] = useState<string>('');
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
 
@@ -26,7 +27,7 @@ export default function InlineTableOfContents({
     const container = document.querySelector(containerSelector);
     if (!container) return;
 
-    const headingElements = container.querySelectorAll('h1, h2, h3');
+    const headingElements = container.querySelectorAll('h1, h2, h3, h4, h5, h6');
     const newHeadings: Heading[] = [];
 
     headingElements.forEach((element, index) => {
@@ -51,7 +52,9 @@ export default function InlineTableOfContents({
       });
     });
 
-    setHeadings(newHeadings);
+    setHeadings(previous => previous.length === newHeadings.length &&
+      previous.every((heading, i) => heading.element === newHeadings[i].element &&
+        heading.text === newHeadings[i].text) ? previous : newHeadings);
   }, [containerSelector]);
 
   // Setup IntersectionObserver for active section tracking
@@ -91,26 +94,25 @@ export default function InlineTableOfContents({
       return () => clearTimeout(retryTimeout);
     }
 
-    // Initial extraction with delay to let BlockNote render
-    const initialTimeout = setTimeout(() => extractHeadings(), 300);
+    extractHeadings();
 
     let debounceTimeout: NodeJS.Timeout;
-    const observer = new MutationObserver(() => {
-      // Debounce to avoid excessive re-renders
+    const observer = new MutationObserver(records => {
+      if (!records.some(record => record.type === 'childList' ||
+          record.target.parentElement?.closest('h1,h2,h3,h4,h5,h6'))) return;
       clearTimeout(debounceTimeout);
       debounceTimeout = setTimeout(() => {
         extractHeadings();
-      }, 300);
+      }, 120);
     });
 
     observer.observe(container, {
       childList: true,
       subtree: true,
-      characterData: false // Don't observe every text change
+      characterData: true
     });
 
     return () => {
-      clearTimeout(initialTimeout);
       clearTimeout(debounceTimeout);
       observer.disconnect();
     };
@@ -121,24 +123,8 @@ export default function InlineTableOfContents({
     e.preventDefault();
     e.stopPropagation();
 
-    // Use the stored element reference for more reliable scrolling
-    const element = heading.element || document.getElementById(heading.id);
-
-    if (element) {
-      // Calculate position with offset for sticky header
-      const elementTop = element.getBoundingClientRect().top + window.scrollY;
-      const offsetPosition = elementTop - 140; // 140px offset for sticky header and padding
-
-      // Scroll to position
-      window.scrollTo({
-        top: offsetPosition,
-        behavior: 'smooth'
-      });
-
-      console.log('Scrolling to:', heading.text, 'at position:', offsetPosition);
-    } else {
-      console.warn('Element not found for heading:', heading.text, heading.id);
-    }
+    heading.element.scrollIntoView({behavior: 'smooth', block: 'center'});
+    if (window.innerWidth < 768) setOpen(false);
   }, []);
 
   // Toggle collapse for nested sections
@@ -161,38 +147,19 @@ export default function InlineTableOfContents({
     return headings[index + 1].level > headings[index].level;
   };
 
-  // Check if heading should be hidden due to parent collapse
-  const isHidden = (index: number): boolean => {
-    for (let i = index - 1; i >= 0; i--) {
-      if (headings[i].level < headings[index].level) {
-        if (collapsedSections.has(headings[i].id)) {
-          return true;
-        }
-      }
-    }
-    return false;
-  };
+  let collapsedLevel = Infinity;
 
   return (
-    <div className="group fixed right-0 top-36 z-20 mr-4">
-      {/* Hover trigger area */}
-      <div className="absolute right-0 top-0 w-8 h-full cursor-pointer" />
-
-      {/* Arrow indicator */}
-      <div className="absolute right-2 top-1/2 -translate-y-1/2 opacity-60 group-hover:opacity-0 transition-opacity duration-300">
-        <svg
-          className="w-4 h-4 text-gray-400 dark:text-gray-500 animate-pulse"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-        </svg>
-      </div>
+    <div className="fixed right-4 top-36 z-20 flex flex-col items-end">
+      <button aria-expanded={open} onClick={() => setOpen(!open)}
+        className="flex items-center gap-2 rounded border bg-background p-2 text-sm">
+        Table of Contents <ChevronRight className={`size-4 ${open ? 'rotate-90' : ''}`} />
+      </button>
 
       {/* Table of Contents panel */}
       <nav
-        className="w-[280px] max-h-[calc(100vh-180px)] py-4 px-5 rounded-lg border border-gray-200/60 dark:border-gray-700/60 bg-white/95 dark:bg-[#1a1a1a]/95 backdrop-blur-sm shadow-sm overflow-y-auto opacity-0 group-hover:opacity-100 translate-x-[10px] group-hover:translate-x-0 transition-all duration-300 ease-out pointer-events-none group-hover:pointer-events-auto"
+        hidden={!open}
+        className="w-[min(280px,90vw)] max-h-[calc(100dvh-200px)] p-4 rounded-lg border bg-background shadow-sm overflow-y-auto break-words"
         aria-label="Table of Contents"
         role="navigation"
         style={{
@@ -200,17 +167,15 @@ export default function InlineTableOfContents({
           scrollbarColor: 'rgba(156, 163, 175, 0.3) transparent'
         }}
       >
-        <h3 className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
-          Table of Contents
-        </h3>
         {headings.length === 0 ? (
           <p className="text-xs text-gray-400 dark:text-gray-500 italic">
-            No headings found. Add H1, H2, or H3 headings to see them here.
+            Add a heading to see it here.
           </p>
         ) : (
           <ul className="space-y-0.5" role="list">
             {headings.map((heading, index) => {
-              if (isHidden(index)) return null;
+              if (heading.level > collapsedLevel) return null;
+              collapsedLevel = collapsedSections.has(heading.id) ? heading.level : Infinity;
 
               const isActive = activeId === heading.id;
               const hasChild = hasChildren(index);

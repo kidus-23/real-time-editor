@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback, memo } from "react";
 import * as Y from "yjs";
 import { LiveblocksYjsProvider } from "@liveblocks/yjs";
 import { withCollaboration, type CollaborationOptions } from "@blocknote/core/yjs";
+import { yUndoPluginKey } from "y-prosemirror";
 import { BlockNoteView } from "@blocknote/shadcn";
 import "@blocknote/shadcn/style.css";
 import "@blocknote/core/fonts/inter.css";
@@ -353,26 +354,6 @@ function Editor({
       clearTimeout(timeout);
       setFailed(false);
       try {
-        // Create UndoManager for the fragment
-        const undoManager = new Y.UndoManager(yFragment);
-
-        // Capture and track the PluginKey origin that BlockNote uses
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        let capturedOrigin: any = null;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        yDoc.on("update", (update: Uint8Array, origin: any) => {
-          // Capture the first PluginKey origin we see and add it to tracked origins
-          if (
-            origin &&
-            typeof origin === "object" &&
-            origin.key === "y-sync$" &&
-            !capturedOrigin
-          ) {
-            capturedOrigin = origin;
-            undoManager.trackedOrigins.add(origin);
-          }
-        });
-
         const customPasteHandler = async (context: {
           event: ClipboardEvent;
           editor: BlockNoteEditor;
@@ -511,9 +492,9 @@ function Editor({
           });
         }
 
-        // Send UndoManager to parent component
-        onUndoManagerReady?.(undoManager);
-        console.log("Sent UndoManager to parent component");
+        blockNoteEditor.onMount(() => {
+          onUndoManagerReady?.(yUndoPluginKey.getState(blockNoteEditor.prosemirrorState)?.undoManager ?? null);
+        });
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         setEditor(blockNoteEditor as BlockNoteEditor<any>);

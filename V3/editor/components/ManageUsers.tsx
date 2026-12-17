@@ -7,24 +7,21 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog"
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { Button } from "./ui/button";
 import { removeUserFromDocument } from "@/actions/actions";
 import { toast } from "sonner";
 import { useUser } from "@clerk/nextjs";
-import useOwner from "@/lib/useOwner";
 import { useRoom } from "@liveblocks/react";
 import { useCollection } from "react-firebase-hooks/firestore";
 import { collectionGroup, query, where } from "firebase/firestore";
 import { db } from "@/firebase";
 import { useTranslation } from "@/hooks/useTranslation";
 
-function ManageUsers() {
+function ManageUsers({ isOwner, onClose }: { isOwner: boolean; onClose: () => void }) {
     const { t } = useTranslation();
     const { user } = useUser()
     const room = useRoom();
-    const isOwner = useOwner();
-    const [isOpen, setIsOpen] = useState(false)
     const [isPending, startTransition] = useTransition();
 
     const [userInRoom] = useCollection(
@@ -43,18 +40,9 @@ function ManageUsers() {
         });
     };
 
-    const handleClick = (e: React.MouseEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setIsOpen(true);
-    };
-
     return (
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <div onClick={handleClick} className="w-full cursor-pointer">
-                {t("manageUsers.button")}({userInRoom?.docs.length})
-            </div>
-            <DialogContent onClick={e => e.stopPropagation()} className="bg-card border border-border rounded-lg">
+        <Dialog open onOpenChange={onClose}>
+            <DialogContent className="max-h-[85dvh] overflow-auto">
                 <DialogHeader>
                     <DialogTitle className="text-2xl font-bold tracking-tight">{t("manageUsers.title")}</DialogTitle>
                     <DialogDescription className="text-base text-muted-foreground">
@@ -67,16 +55,16 @@ function ManageUsers() {
                     {userInRoom?.docs.map((doc) => (
                         <div
                             key={doc.data().userId}
-                            className="bg-muted rounded-lg p-4 flex justify-between items-center border border-border transition-all">
-                            <p className="font-semibold text-card-foreground">
-                                {doc.data().userId === user?.emailAddresses[0].toString() ?
+                            className="bg-muted rounded-lg p-4 flex flex-wrap gap-2 justify-between items-center border border-border">
+                            <p className="break-all font-semibold text-card-foreground">
+                                {doc.data().userId === user?.primaryEmailAddress?.emailAddress ?
                                     `${t("manageUsers.you")} (${doc.data().userId})` : doc.data().userId}
                             </p>
 
                             <div className="flex items-center gap-3">
                                 <Button variant="outline" className="capitalize">{doc.data().role}</Button>
                                 {isOwner &&
-                                    doc.data().userId !== user?.emailAddresses[0].toString() && (
+                                    doc.data().role === "editor" && (
                                         <Button
                                             variant="destructive"
                                             onClick={() => handleDelete(doc.data().userId)}

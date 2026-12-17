@@ -8,7 +8,8 @@ import { requireRoomAccess } from "./roomAuth";
 export async function createSnapshot(
   documentId: string,
   title: string,
-  markdownContent: string
+  markdownContent: string,
+  blocksJson?: string
 ) {
   // Ensure auth errors are handled gracefully (auth() can throw if Clerk isn't available)
   let session;
@@ -19,7 +20,7 @@ export async function createSnapshot(
     return { success: false, error: "Authentication error" };
   }
 
-  const userId = (session as any)?.userId;
+  const userId = session.userId;
   if (!userId) {
     return { success: false, error: "Not authenticated" };
   }
@@ -38,11 +39,12 @@ export async function createSnapshot(
   // Size cap: Admin-SDK writes bypass the Firestore rules' limits.
   if (
     typeof markdownContent !== "string" ||
-    new TextEncoder().encode(markdownContent).byteLength > 800_000
+    (blocksJson !== undefined && typeof blocksJson !== "string") ||
+    Buffer.byteLength(markdownContent) + Buffer.byteLength(blocksJson ?? "") > 950_000
   ) {
     return { success: false, error: "Snapshot content is too large" };
   }
-  if (typeof title !== "string" || title.length > 500) {
+  if (typeof title !== "string" || title.length > 1000) {
     return { success: false, error: "Snapshot title is too long" };
   }
 
@@ -53,10 +55,11 @@ export async function createSnapshot(
     const versionRef = docRef.collection("versions").doc();
     await versionRef.set({
       content: markdownContent, // Store as Markdown string
+      ...(blocksJson && { blocksJson }),
       title: title,
       timestamp: Timestamp.now(),
       userId: userId,
-      userName: userId, // You can enhance this with actual user name if available
+      userName: session.sessionClaims?.fullName || session.sessionClaims?.email || userId,
     });
 
     return { success: true };
@@ -77,7 +80,7 @@ export async function cleanupOldVersions(documentId: string) {
     return { success: false, error: "Authentication error" };
   }
 
-  const userId = (session as any)?.userId;
+  const userId = session.userId;
   if (!userId) {
     return { success: false, error: "Not authenticated" };
   }
@@ -118,6 +121,9 @@ export async function cleanupOldVersions(documentId: string) {
 
 // Restore a specific version
 export async function restoreVersion(documentId: string, versionId: string) {
+  if (typeof versionId !== "string" || !versionId || versionId.includes("/")) {
+    return { success: false, error: "Invalid version" };
+  }
   let session;
   try {
     session = await auth();
@@ -126,7 +132,7 @@ export async function restoreVersion(documentId: string, versionId: string) {
     return { success: false, error: "Authentication error" };
   }
 
-  const userId = (session as any)?.userId;
+  const userId = session.userId;
   if (!userId) {
     return { success: false, error: "Not authenticated" };
   }
@@ -153,6 +159,7 @@ export async function restoreVersion(documentId: string, versionId: string) {
     return {
       success: true,
       markdownContent: versionData?.content || "",
+      blocksJson: versionData?.blocksJson ?? null,
       title: versionData?.title || "Untitled",
     };
   } catch (error) {
