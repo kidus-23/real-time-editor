@@ -1,6 +1,6 @@
 'use client'
 
-import { SignedIn, SignInButton, SignedOut, UserButton } from "@clerk/nextjs";
+import { Show, SignInButton, UserButton } from "@clerk/nextjs";
 import Breadcrumbs from "./Breadcrumbs";
 import { useTheme } from "next-themes";
 import { Button } from "./ui/button";
@@ -63,18 +63,14 @@ function Header({ className = '' }: { className?: string }) {
                     </Button>
                 )}
 
-                <SignedOut>
-                    <SignInButton />
-                </SignedOut>
-
-                <SignedIn>
+                <Show when="signed-in" fallback={<SignInButton />}>
                     <Suspense fallback={<div className="w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 animate-pulse" />}>
                         <NotificationInbox />
                     </Suspense>
                     <div className="hover-scale transition-transform duration-200">
                         <UserButton />
                     </div>
-                </SignedIn>
+                </Show>
             </div>
         </div>
     )
