@@ -505,7 +505,7 @@ function Document({
                 </Tooltip>
               </TooltipProvider>
 
-              <DropdownMenu>
+              <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                   <Button aria-label="Document actions" variant="ghost" size="icon" className="hover:scale-105 active:scale-95 transition-transform rounded-full">
                     <MoreHorizontal className="h-5 w-5" />
