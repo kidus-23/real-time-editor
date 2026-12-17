@@ -37,7 +37,7 @@ export async function createNewDocument() {
     batch.set(userRoomRef, {
       userId: sessionClaims.email,
       role: "owner",
-      createAt: timestamp,
+      createdAt: timestamp,
       roomId: docRef.id,
       lastOpened: timestamp,
     });
@@ -91,47 +91,18 @@ export async function deleteDocument(roomId: string) {
   }
 }
 
-export async function inviteUserToDocument(roomId: string, email: string) {
-  try {
-    // Only the owner may invite; inside try so the client gets a
-    // {success:false} + toast instead of an unhandled rejection.
-    await requireRoomAccess(roomId, "owner");
-
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
-      throw new Error("Invalid email address");
-    }
-
-    await adminDB
-      .collection("users")
-      .doc(email)
-      .collection("rooms")
-      .doc(roomId)
-      .set({
-        userId: email,
-        role: "editor",
-        createAt: new Date(),
-        roomId,
-        lastOpened: new Date(),
-      });
-    return { success: true };
-  } catch (error) {
-    console.log("Error inviting user to document:", error);
-    return { success: false };
-  }
-}
-
 export async function removeUserFromDocument(roomId: string, email: string) {
   try {
     // Only the owner may remove members; inside try so the client gets a
     // {success:false} + toast instead of an unhandled rejection.
-    await requireRoomAccess(roomId, "owner");
-
-    await adminDB
-      .collection("users")
-      .doc(email)
-      .collection("rooms")
-      .doc(roomId)
-      .delete();
+    const owner = await requireRoomAccess(roomId, "owner");
+    if (!email || typeof email !== "string" || email.includes("/") || email === owner) {
+      return { success: false };
+    }
+    const membership = adminDB.collection("users").doc(email).collection("rooms").doc(roomId);
+    const target = await membership.get();
+    if (target.get("role") !== "editor") return { success: false };
+    await membership.delete({ lastUpdateTime: target.updateTime });
     return { success: true };
   } catch (error) {
     console.log("Error removing user from document:", error);
@@ -140,14 +111,8 @@ export async function removeUserFromDocument(roomId: string, email: string) {
 }
 
 export async function updateLastOpened(roomId: string) {
-  const session = await auth();
-  if (!session || !session.sessionClaims?.email) {
-    throw new Error("Unauthorized");
-  }
-
-  const email = session.sessionClaims.email as string;
-
   try {
+    const email = await requireRoomAccess(roomId);
     await adminDB
       .collection("users")
       .doc(email)
@@ -271,13 +236,11 @@ export async function createComment(
           typeof commentData.highlightedText === "string"
             ? commentData.highlightedText.slice(0, 5000)
             : "",
-        blockId: typeof commentData.blockId === "string" ? commentData.blockId.slice(0, 200) : undefined,
-        position:
-          commentData.position &&
-          typeof commentData.position.start === "number" &&
-          typeof commentData.position.end === "number"
-            ? { start: commentData.position.start, end: commentData.position.end }
-            : undefined,
+        ...(typeof commentData.blockId === "string" && { blockId: commentData.blockId.slice(0, 200) }),
+        ...(commentData.position && Number.isInteger(commentData.position.start) &&
+          Number.isInteger(commentData.position.end) && {
+            position: { start: commentData.position.start, end: commentData.position.end },
+          }),
         createdBy: {
           email,
           name: sessionClaims?.fullName || email,
@@ -377,21 +340,26 @@ export async function sendRoomInviteNotification(
   try {
     const inviterEmail = await requireRoomAccess(roomId, "owner");
 
-    // Validate the invitee like inviteUserToDocument does: without this, a
-    // direct action call could pass an arbitrary string as the notification
-    // target userId — a spam/phishing channel with attacker-controlled text.
+    if (typeof inviteeEmail !== "string") return { success: false, error: "Invalid email address" };
+    inviteeEmail = inviteeEmail.trim().toLowerCase();
     if (
       !inviteeEmail ||
-      typeof inviteeEmail !== "string" ||
+      inviteeEmail.includes("/") ||
+      inviteeEmail.toLowerCase() === inviterEmail.toLowerCase() ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteeEmail) ||
-      inviteeEmail.length > 200
+      inviteeEmail.length > 128
     ) {
       return { success: false, error: "Invalid email address" };
     }
 
     const { sessionClaims } = await auth();
     // Get document title
-    const docSnap = await adminDB.collection("documents").doc(roomId).get();
+    const [docSnap, member] = await Promise.all([
+      adminDB.collection("documents").doc(roomId).get(),
+      adminDB.collection("users").doc(inviteeEmail).collection("rooms").doc(roomId).get(),
+    ]);
+    if (!docSnap.exists) return { success: false, error: "Document unavailable" };
+    if (member.exists) return { success: false, error: "This person already has access." };
     const docData = docSnap.data();
     const documentTitle = docData?.title || "Untitled Document";
 
@@ -439,19 +407,20 @@ export async function acceptRoomInvite(roomId: string, inviteeEmail: string, not
             return { success: false, error: "Invite not found" };
         }
 
-        // Add user to room
-        await adminDB
-            .collection('users')
-            .doc(inviteeEmail)
-            .collection('rooms')
-            .doc(roomId)
-            .set({
+        // A repeated acceptance must never replace an owner's membership.
+        const membership = adminDB.collection("users").doc(inviteeEmail).collection("rooms").doc(roomId);
+        await adminDB.runTransaction(async transaction => {
+            const [room, member] = await transaction.getAll(adminDB.collection("documents").doc(roomId), membership);
+            if (!room.exists) throw new Error("Document unavailable");
+            if (member.exists) return;
+            transaction.create(membership, {
                 userId: inviteeEmail,
                 role: "editor",
-                createAt: new Date(),
+                createdAt: new Date(),
                 roomId: roomId,
                 lastOpened: new Date(),
             });
+        });
 
         // Delete the notification since the invite is accepted
         await liveblocks.deleteInboxNotification({

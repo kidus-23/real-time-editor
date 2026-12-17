@@ -1,50 +1,24 @@
 "use client";
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
-import { useState, useEffect, useMemo } from "react";
-import { Button } from "./ui/button";
-import { ScrollArea } from "./ui/scroll-area";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
-import { db } from "@/firebase";
-import {
-  collection,
-  query,
-  orderBy,
-  Timestamp,
-  onSnapshot,
-  doc,
-} from "firebase/firestore";
-import { useUser } from "@clerk/nextjs";
-import { ArrowLeft, Clock, RotateCcw } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
-import { diffChars, type Change } from "diff";
-import { toast } from "sonner";
-import { createSnapshot, restoreVersion } from "@/actions/versionHistory";
-import { sanitizeBlocks } from "@/lib/blockSanitizer";
-
-// Import BlockNote components and conversion utilities
-import {
-  Block,
-  blocksToMarkdown,
-  markdownToBlocks,
-  BlockNoteSchema,
-  defaultBlockSpecs,
-} from "@blocknote/core";
-import { BlockNoteEditor } from "@blocknote/core";
+import { useEffect, useMemo, useState } from "react";
+import { collection, doc, onSnapshot, orderBy, query, type Timestamp } from "firebase/firestore";
+import type { BlockNoteEditor } from "@blocknote/core";
 import { useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
-import { LinkPreview } from "./embed/LinkPreview";
-import { VideoEmbed } from "./embed/VideoEmbed";
-import { ImageEmbed } from "./embed/ImageEmbed";
-import { MermaidEmbed } from "./embed/MermaidEmbed";
+import { diffLines } from "diff";
+import { toast } from "sonner";
+import { db } from "@/firebase";
+import { restoreVersion } from "@/actions/versionHistory";
+import { readCheckpoint, saveCheckpoint } from "@/lib/checkpoint";
+import { Button } from "./ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 
 interface Version {
   id: string;
-  content: string; // This is now Markdown
   title: string;
+  content: string;
+  blocksJson?: string;
   timestamp: Timestamp;
-  userId: string;
   userName: string;
 }
 
@@ -55,489 +29,132 @@ interface VersionHistoryProps {
   onClose?: () => void;
 }
 
-// Create a schema with custom blocks for the preview editor
-const previewSchema = BlockNoteSchema.create({
-  blockSpecs: {
-    ...defaultBlockSpecs,
-    linkPreview: LinkPreview as any,
-    videoEmbed: VideoEmbed as any,
-    imageEmbed: ImageEmbed as any,
-    mermaid: MermaidEmbed as any,
-  },
-});
-
-// Sub-component to render a read-only preview of a version
-function PreviewEditor({ markdownContent }: { markdownContent: string }) {
-  const [blocks, setBlocks] = useState<Block[] | undefined>(undefined);
-
-  // Create preview editor first so we can use its pmSchema for parsing
-  // NOTE: do not pass an empty initialContent array — the hook validates that initialContent is non-empty.
-  const previewEditor = useCreateBlockNote({
-    schema: previewSchema,
-  });
-
+function Preview({ version, editor }: { version: Version; editor?: BlockNoteEditor | null }) {
+  const preview = useCreateBlockNote({ schema: editor?.schema });
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    const convert = async () => {
-      if (!markdownContent) {
-        setBlocks([]);
-        return;
-      }
-
-      if (!previewEditor) {
-        // wait until preview editor is created
-        return;
-      }
-
-      try {
-                // Use the previewEditor's pmSchema when parsing markdown to blocks
-        const parsedBlocks = await (markdownToBlocks as any)(
-          markdownContent,
-          (previewEditor as any).pmSchema
-        );
-        const pb = parsedBlocks as Block[];
-        // Version snapshots are stored content, not live user input — strip
-        // javascript:/data: URL props before rendering them anywhere.
-        sanitizeBlocks(pb);
-        setBlocks(pb);
-
-        // Apply parsed blocks to the preview editor so the view renders properly
-        try {
-          (previewEditor as any).isEditable = false;
-          await (previewEditor as any).replaceBlocks(
-            (previewEditor as any).topLevelBlocks,
-            pb
-          );
-        } catch (innerErr) {
-          // Non-fatal: render will still show blocks via BlockNoteView initial content
-          console.error(
-            "Failed to apply parsed blocks to preview editor:",
-            innerErr
-          );
-        }
-      } catch (err) {
-        console.error("Error parsing markdown to blocks for preview:", err);
-        setBlocks([]);
-      }
-    };
-
-    convert();
-  }, [markdownContent, previewEditor]);
-
-  if (!previewEditor || !blocks) {
-    return (
-      <div className="p-4 text-center text-muted-foreground">
-        Loading preview...
-      </div>
-    );
-  }
-
-  return (
-    <div className="prose dark:prose-invert max-w-none">
-      <BlockNoteView editor={previewEditor} theme="light" />
-    </div>
-  );
+    try {
+      const blocks = readCheckpoint(preview, version.content, version.blocksJson);
+      preview.replaceBlocks(preview.document, blocks);
+      setReady(true);
+    } catch {
+      setReady(false);
+    }
+  }, [preview, version]);
+  return ready ? <BlockNoteView editable={false} editor={preview} /> :
+    <p className="whitespace-pre-wrap">{version.content || "No text preview available."}</p>;
 }
 
-export default function VersionHistory({
-  documentId,
-  editor,
-  isOpen,
-  onClose,
-}: VersionHistoryProps) {
+function Changes({ current, previous }: { current: string; previous: string }) {
+  const parts = useMemo(() => diffLines(previous, current, { timeout: 100 }), [previous, current]);
+  return <div className="whitespace-pre-wrap font-mono text-sm">
+    {parts?.map((part, i) => part.added ? <ins key={i} className="bg-green-500/20">{part.value}</ins> :
+      part.removed ? <del key={i} className="bg-red-500/20">{part.value}</del> : part.value)
+      ?? "Too many changes to compare. Use Preview to review this version."}
+  </div>;
+}
+
+export default function VersionHistory({ documentId, editor, isOpen = true, onClose }: VersionHistoryProps) {
   const [versions, setVersions] = useState<Version[]>([]);
-  const [selectedVersion, setSelectedVersion] = useState<Version | null>(null);
-  const [currentContent, setCurrentContent] = useState<string>("");
-  const [docTitle, setDocTitle] = useState<string>("");
+  const [selectedId, setSelectedId] = useState("");
+  const [title, setTitle] = useState("");
+  const [current, setCurrent] = useState("");
   const [loading, setLoading] = useState(true);
-  const [isPending, startTransition] = useState(false);
-  const { user } = useUser();
+  const [pending, setPending] = useState<"save" | "restore" | null>(null);
+  const selected = versions.find(v => v.id === selectedId) ?? versions[0];
 
-  // Fetch versions and current document content when the sheet is opened.
-  // isOpen is optional: the standalone /doc/[id]/history route renders this
-  // component without it, so only an explicit `false` (Sheet closed) skips.
   useEffect(() => {
-    if (isOpen === false) return;
-
+    if (!isOpen) return;
     setLoading(true);
-
-    // Fetch and listen for updates to the current document's content
-    const docUnsubscribe = onSnapshot(
-      doc(db, "documents", documentId),
-      async (docSnap) => {
-        if (!docSnap.exists()) return;
-
-        const data = docSnap.data() as Record<string, unknown> | undefined;
-
-        if (data && typeof data.title === "string") {
-          setDocTitle(data.title);
-        }
-
-        // If the server is storing canonical markdown in the document (preferred), use it
-        if (data && typeof data.content === "string") {
-          setCurrentContent(data.content as string);
-          return;
-        }
-
-        // Otherwise, attempt to convert the live editor blocks to markdown, but only if
-        // the editor and its pmSchema are initialized. Guard to avoid runtime errors
-        // from underlying tiptap/pm serializers (e.g., domSerializer undefined).
-        try {
-          const editorInstance = editor as any;
-          const hasEditor = !!editorInstance;
-          const hasPmSchema = !!editorInstance?.pmSchema;
-
-          if (hasEditor && hasPmSchema) {
-            const contentInBlocks = editorInstance.topLevelBlocks;
-            // Pass the editor instance as the 3rd argument to blocksToMarkdown (matches ImportExportMenu usage)
-            const markdown = await (blocksToMarkdown as any)(
-              contentInBlocks,
-              editorInstance.pmSchema,
-              editorInstance
-            );
-            setCurrentContent(markdown ?? "");
-          } else {
-            // Editor not ready and no server markdown available — fallback to empty string
-            setCurrentContent("");
-          }
-        } catch (err) {
-          console.error("Error converting editor blocks to markdown:", err);
-          setCurrentContent("");
-        }
-      }
-    );
-
-    // Fetch all historical versions
-    const versionsRef = collection(db, "documents", documentId, "versions");
-    const q = query(versionsRef, orderBy("timestamp", "desc"));
-    const versionsUnsubscribe = onSnapshot(q, (snapshot) => {
-      const versionsData = snapshot.docs.map(
-        (doc) => ({ id: doc.id, ...doc.data() } as Version)
-      );
-
-      setVersions(versionsData);
-      if (versionsData.length > 0 && !selectedVersion) {
-        setSelectedVersion(versionsData[0]);
-      }
+    setVersions([]);
+    setSelectedId("");
+    const ref = doc(db, "documents", documentId);
+    const failed = () => {
       setLoading(false);
-    });
-
-    return () => {
-      docUnsubscribe();
-      versionsUnsubscribe();
+      toast.error("Could not load version history.");
     };
-  }, [documentId, isOpen, editor, selectedVersion]);
+    const stopDocument = onSnapshot(ref, snapshot => {
+      setTitle(snapshot.data()?.title || "Untitled");
+      setCurrent(snapshot.data()?.content || "");
+    }, failed);
+    const stopVersions = onSnapshot(query(collection(ref, "versions"), orderBy("timestamp", "desc")), snapshot => {
+      setVersions(snapshot.docs.map(item => ({ ...item.data(), id: item.id } as Version)));
+      setLoading(false);
+    }, failed);
+    return () => { stopDocument(); stopVersions(); };
+  }, [documentId, isOpen]);
 
-  // Helper function to manually serialize custom blocks
-  const serializeCustomBlocks = (blocks: any[]): any[] => {
-    return blocks.map((block: any) => {
-      // Handle linkPreview blocks
-      if (block.type === "linkPreview" && block.props?.url) {
-        return {
-          type: "paragraph",
-          content: [
-            {
-              type: "link",
-              href: block.props.url,
-              content: [{ type: "text", text: block.props.url }],
-            },
-          ],
-        } as any;
-      }
-
-      // Handle imageEmbed blocks
-      if (block.type === "imageEmbed" && block.props?.url) {
-        return {
-          type: "image",
-          props: {
-            url: block.props.url,
-            caption: block.props.caption || "",
-          },
-        } as any;
-      }
-
-      // Handle videoEmbed blocks
-      if (block.type === "videoEmbed" && block.props?.url) {
-        const caption = block.props.caption || "Video";
-        return {
-          type: "paragraph",
-          content: [
-            {
-              type: "link",
-              href: block.props.url,
-              content: [{ type: "text", text: `🎥 ${caption}` }],
-            },
-          ],
-        } as any;
-      }
-
-      // Handle mermaid blocks - convert to code block
-      if (block.type === "mermaid" && block.props?.code) {
-        return {
-          type: "codeBlock",
-          props: {
-            language: "mermaid",
-          },
-          content: [{ type: "text", text: block.props.code }],
-        } as any;
-      }
-      // Recursively handle nested blocks (children)
-      if (block.children && Array.isArray(block.children)) {
-        return {
-          ...block,
-          children: serializeCustomBlocks(block.children),
-        } as any;
-      }
-
-      return block;
-    });
-  };
-
-  // Client-side handler to create a snapshot.
-  // editor is optional: the standalone history route has no live editor, in
-  // which case the branch below falls back to `currentContent`.
-  const handleCreateSnapshot = async () => {
-    if (!user) return;
-
-    startTransition(true);
+  async function save() {
+    if (!editor || pending) return;
+    setPending("save");
     try {
-      // Prefer using the editor's pmSchema when available for reliable conversion.
-      // Fallback to the currentContent (which may already be canonical Markdown) if conversion isn't possible.
-      let markdownContent: string;
-      try {
-        // Capture editor fields in locals to avoid a race where `editor` changes
-        // between the truthiness check and the actual use (causes pmSchema undefined).
-        const editorAny = editor as any;
-        const pmSchema = editorAny?.pmSchema as any | undefined;
-        let topLevelBlocks = editorAny?.topLevelBlocks as any | undefined;
-
-        if (editorAny && pmSchema && topLevelBlocks) {
-          // Convert custom blocks to standard markdown-compatible blocks
-          topLevelBlocks = serializeCustomBlocks(topLevelBlocks);
-
-          // Pass the editor instance as the 3rd argument to blocksToMarkdown to ensure internal serializers
-          // can access editor helpers (matches ImportExportMenu usage).
-          markdownContent = await (blocksToMarkdown as any)(
-            topLevelBlocks,
-            pmSchema,
-            editorAny
-          );
-        } else {
-          // Use last-known currentContent (document snapshot) as fallback
-          markdownContent = currentContent ?? "";
-        }
-      } catch (convErr) {
-        console.error(
-          "Error converting blocks to markdown for snapshot:",
-          convErr
-        );
-        // Fall back to currentContent if conversion fails
-        markdownContent = currentContent ?? "";
-      }
-
-      const title =
-        (editor as any)?.document?.[0]?.content?.[0]?.text || docTitle || "Untitled";
-
-      const result = await createSnapshot(documentId, title, markdownContent);
-      if (result.success) {
-        toast.success("Snapshot created successfully!");
-      } else {
-        console.error("createSnapshot returned error:", result);
-        toast.error(result.error || "Failed to create snapshot");
-      }
-    } catch (error) {
-      console.error("handleCreateSnapshot error:", error);
-      const msg = (error as any)?.message || String(error);
-      toast.error(
-        `An unexpected error occurred while creating snapshot: ${msg}`
-      );
+      const result = await saveCheckpoint(documentId, title, editor);
+      if (!result.success) return toast.error(result.error || "Could not save snapshot.");
+      setSelectedId("");
+      toast.success("Snapshot created.");
+    } catch {
+      toast.error("Could not save snapshot.");
     } finally {
-      startTransition(false);
+      setPending(null);
     }
-  };
+  }
 
-  // Client-side handler to restore a version
-  const handleRestoreVersion = async () => {
-    if (!selectedVersion || !editor) return;
-
+  async function restore() {
+    if (!editor || !selected || pending || !window.confirm("Replace the shared note with this version? A snapshot of the current note will be saved first.")) return;
+    setPending("restore");
     try {
-      // 1. Call the server action to GET the historical markdown
-      const result = await restoreVersion(documentId, selectedVersion.id);
-
-      if (result.success && result.markdownContent) {
-        // 2. Convert the markdown string back into BlockNote blocks
-        // Pass the editor schema (pmSchema) to ensure parser has correct schema when available
-        const blocks = await (markdownToBlocks as any)(
-          result.markdownContent,
-          (editor as any)?.pmSchema
-        );
-
-        // Restored snapshots are stored content, not live user input — strip
-        // javascript:/data: URL props before they enter the live document.
-        sanitizeBlocks(blocks);
-
-        // 3. Replace the live editor's content with the restored blocks
-        // Cast to any to avoid strict typing mismatches between BlockNote schemas
-        await (editor as any).replaceBlocks(
-          (editor as any).topLevelBlocks,
-          blocks as any
-        );
-
-        toast.success("Version restored successfully!");
-        onClose?.(); // Close the sheet if a handler was provided
-      } else {
-        toast.error(result.error || "Failed to restore version");
+      const before = editor.prosemirrorState.doc;
+      const result = await restoreVersion(documentId, selected.id);
+      if (!result.success) return toast.error(result.error || "Version unavailable.");
+      const blocks = readCheckpoint(editor, result.markdownContent, result.blocksJson);
+      if (editor.prosemirrorState.doc !== before) return toast.error("The note changed. Review it and try again.");
+      const backup = await saveCheckpoint(documentId, title, editor);
+      if (!backup.success) return toast.error("Could not back up the current note. Restore cancelled.");
+      if (!editor.domElement?.isConnected || editor.prosemirrorState.doc !== before) {
+        return toast.error("The note changed. Review it and try again.");
       }
-    } catch (error) {
-      console.error("Error restoring version:", error);
-      toast.error("Failed to restore version");
+      editor.replaceBlocks(editor.document, blocks);
+      toast.success("Version restored.");
+      onClose?.();
+    } catch {
+      toast.error("Could not restore this version.");
+    } finally {
+      setPending(null);
     }
-  };
+  }
 
-  const formatTimestamp = (timestamp: Timestamp) => {
-    const date = timestamp.toDate();
-    return `${date.toLocaleDateString()} at ${date.toLocaleTimeString()} (${formatDistanceToNow(
-      date,
-      { addSuffix: true }
-    )})`;
-  };
-
-  // Memoized diff generation
-  const diffView = useMemo(() => {
-    if (!selectedVersion) return null;
-    const differences = diffChars(currentContent, selectedVersion.content);
-
-    return (
-      <div className="whitespace-pre-wrap font-mono text-sm space-y-1">
-        {differences.map((part: Change, index: number) => {
-          const style = part.added
-            ? "bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300"
-            : part.removed
-            ? "bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300 line-through"
-            : "text-muted-foreground";
-          return (
-            <span key={index} className={style}>
-              {part.value}
-            </span>
-          );
-        })}
-      </div>
-    );
-  }, [currentContent, selectedVersion]);
-
+  const live = editor?.prosemirrorState.doc;
   return (
-    // The component returns only the main container for the version history panel
-    <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between p-4 border-b">
-        <div className="flex items-center gap-2">
-          <Clock className="h-5 w-5" />
-          <h2 className="text-xl font-semibold">Version History</h2>
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row overflow-hidden">
+      <aside className="max-h-[32dvh] md:max-h-none md:w-64 border-b md:border-r overflow-y-auto p-3">
+        {editor ? <Button className="w-full mb-2" onClick={save} disabled={loading || !!pending}>
+          {pending === "save" ? "Saving..." : "Create New Snapshot"}
+        </Button> : <p className="text-sm mb-3">Open Version History in the editor to save or restore a snapshot.</p>}
+        {loading ? "Loading versions..." : !versions.length ? "No versions found." : versions.map(v =>
+          <button key={v.id} aria-pressed={selected.id === v.id} disabled={!!pending}
+            className="w-full text-left rounded-md p-3 hover:bg-muted aria-pressed:bg-primary/10"
+            onClick={() => setSelectedId(v.id)}>
+            <span className="block truncate font-medium">{v.title}</span>
+            <span className="block text-xs text-muted-foreground break-all">{v.timestamp?.toDate().toLocaleString()} by {v.userName}</span>
+          </button>)}
+      </aside>
+      {selected && <Tabs defaultValue="preview" className="flex-1 min-w-0 min-h-0 flex flex-col">
+        <div className="flex flex-wrap items-center gap-2 justify-between border-b p-3">
+          <TabsList>
+            <TabsTrigger value="preview">Preview</TabsTrigger>
+            <TabsTrigger value="changes">Changes</TabsTrigger>
+          </TabsList>
+          {editor && <Button size="sm" onClick={restore} disabled={!!pending}>
+            {pending === "restore" ? "Restoring..." : "Restore this version"}
+          </Button>}
         </div>
-        <div>
-          {onClose && (
-            <Button variant="ghost" size="icon" onClick={onClose}>
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <div className="flex flex-1 overflow-hidden">
-        {/* Versions Sidebar */}
-        <div className="w-1/3 border-r overflow-hidden flex flex-col">
-          <div className="p-3 border-b bg-muted/30">
-            <Button
-              onClick={handleCreateSnapshot}
-              disabled={loading || isPending}
-              className="w-full"
-            >
-              {isPending ? "Creating..." : "Create New Snapshot"}
-            </Button>
-          </div>
-          <ScrollArea className="flex-1">
-            <div className="p-2 space-y-1">
-              {loading ? (
-                <p className="text-center p-4 text-muted-foreground">
-                  Loading versions...
-                </p>
-              ) : versions.length === 0 ? (
-                <p className="text-center p-4 text-muted-foreground">
-                  No versions found.
-                </p>
-              ) : (
-                versions.map((version) => (
-                  <div
-                    key={version.id}
-                    className={`p-3 rounded-md cursor-pointer transition-colors ${
-                      selectedVersion?.id === version.id
-                        ? "bg-primary/10"
-                        : "hover:bg-muted"
-                    }`}
-                    onClick={() => setSelectedVersion(version)}
-                  >
-                    <p className="font-medium text-sm truncate">
-                      {version.title}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {formatTimestamp(version.timestamp)} by {version.userName}
-                    </p>
-                  </div>
-                ))
-              )}
-            </div>
-          </ScrollArea>
-        </div>
-
-        {/* Version Preview Area */}
-        <div className="flex-1 overflow-hidden flex flex-col">
-          {selectedVersion ? (
-            <>
-              <Tabs
-                defaultValue="preview"
-                className="flex-1 flex flex-col overflow-hidden"
-              >
-                <div className="p-3 border-b bg-muted/30 flex items-center justify-between">
-                  <TabsList>
-                    <TabsTrigger value="preview">Preview</TabsTrigger>
-                    <TabsTrigger value="changes">Changes</TabsTrigger>
-                  </TabsList>
-                  <Button
-                    variant="default"
-                    size="sm"
-                    onClick={handleRestoreVersion}
-                    disabled={isPending}
-                  >
-                    <RotateCcw className="h-4 w-4 mr-2" />
-                    {isPending ? "Restoring..." : "Restore this version"}
-                  </Button>
-                </div>
-
-                <TabsContent
-                  value="preview"
-                  className="flex-1 m-0 overflow-auto"
-                >
-                  <div className="p-4">
-                    <h1 className="text-3xl font-bold mb-4">
-                      {selectedVersion.title}
-                    </h1>
-                    <PreviewEditor markdownContent={selectedVersion.content} />
-                  </div>
-                </TabsContent>
-
-                <TabsContent
-                  value="changes"
-                  className="flex-1 m-0 overflow-auto"
-                >
-                  <div className="p-4">{diffView}</div>
-                </TabsContent>
-              </Tabs>
-            </>
-          ) : (
-            <div className="flex items-center justify-center h-full text-muted-foreground">
-              Select a version to preview
-            </div>
-          )}
-        </div>
-      </div>
+        <TabsContent value="preview" className="overflow-auto flex-1 p-3">
+          <Preview key={selected.id} editor={editor} version={selected} />
+        </TabsContent>
+        <TabsContent value="changes" className="overflow-auto flex-1 p-3 break-words">
+          <Changes previous={selected.content} current={live ? live.textBetween(0, live.content.size, "\n") : current} />
+        </TabsContent>
+      </Tabs>}
     </div>
   );
 }

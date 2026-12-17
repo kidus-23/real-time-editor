@@ -1,21 +1,16 @@
 'use client';
 
-import { ChangeEvent, useCallback, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, useCallback, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Download, Loader2, FileDown, FileUp, FileText, File, FileJson, FileCode } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FileDown, FileUp, FileText, File, FileJson, FileCode } from 'lucide-react';
 import { toast } from 'sonner';
 import {
     Block,
     BlockNoteEditor,
-    blocksToMarkdown,
-    createExternalHTMLExporter,
-    HTMLToBlocks,
-    markdownToBlocks,
 } from '@blocknote/core';
 import { useTranslation } from '@/hooks/useTranslation';
-import jsPDF from 'jspdf';
-import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } from 'docx';
+import type { Paragraph } from 'docx';
 import { convertMermaidCodeBlocks } from '@/lib/mermaidMarkdownParser';
 import { sanitizeBlocks } from '@/lib/blockSanitizer';
 
@@ -26,8 +21,9 @@ const MIME_TYPES = {
 };
 
 type ImportExportMenuProps = {
-    editor: BlockNoteEditor | null;
-    asMenuItem?: boolean; // When true, renders as plain text instead of button
+    editor: BlockNoteEditor;
+    isOpen: boolean;
+    setIsOpen: (open: boolean) => void;
 };
 
 function downloadFile(filename: string, content: string, type: string) {
@@ -42,17 +38,28 @@ function downloadFile(filename: string, content: string, type: string) {
     URL.revokeObjectURL(url);
 }
 
-function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps) {
+function textBlocks(blocks: Block[]): Block[] {
+    return blocks.flatMap(block => [block, ...textBlocks(block.children ?? [])]);
+}
+
+function blockText({ content, props }: Block) {
+    if (Array.isArray(content)) {
+        return content.map(item => item.type === 'text' ? item.text :
+            item.content.map(span => span.text).join('')).join('');
+    }
+    if (content?.type === 'tableContent') {
+        return content.rows.map(row => row.cells.map(cell =>
+            (Array.isArray(cell) ? cell : cell.content).map(item => item.type === 'text' ? item.text : item.href).join('')
+        ).join(' | ')).join('\n');
+    }
+    if ('code' in props && typeof props.code === 'string') return props.code;
+    return 'url' in props ? String(props.url) : '';
+}
+
+function ImportExportMenu({ editor, isOpen, setIsOpen }: ImportExportMenuProps) {
     const { t } = useTranslation();
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const [isExporting, setIsExporting] = useState(false);
-    const [isOpen, setIsOpen] = useState(false);
-    const [selectedImportType, setSelectedImportType] = useState<string | null>(null);
-
-    const exporter = useMemo(() => {
-        if (!editor) return null;
-        return createExternalHTMLExporter(editor.pmSchema, editor);
-    }, [editor]);
 
     const handleExportPDF = useCallback(async () => {
         if (!editor) return;
@@ -67,6 +74,7 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
                 return;
             }
 
+            const { jsPDF } = await import('jspdf');
             const pdf = new jsPDF();
             let yPosition = 20;
             const pageHeight = pdf.internal.pageSize.height;
@@ -82,40 +90,19 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
                 }
             };
 
-            blocks.forEach((block: Block) => {
-                const content = Array.isArray(block.content) 
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    ? block.content.map((c: any) => {
-                        if ('text' in c) return c.text;
-                        if ('content' in c && typeof c.content === 'string') return c.content;
-                        return '';
-                    }).join('') 
-                    : '';
-
-                if (block.type === 'heading') {
-                    const fontSize = block.props?.level === 1 ? 18 : block.props?.level === 2 ? 16 : 14;
-                    pdf.setFontSize(fontSize);
-                    pdf.setFont('helvetica', 'bold');
-                    checkPageBreak(fontSize * 0.5);
-                    const lines = pdf.splitTextToSize(content, maxWidth);
-                    pdf.text(lines, margin, yPosition);
-                    yPosition += (lines.length * fontSize * 0.5) + 10;
-                } else if (block.type === 'paragraph') {
-                    pdf.setFontSize(12);
-                    pdf.setFont('helvetica', 'normal');
-                    checkPageBreak(12 * 0.5);
-                    const lines = pdf.splitTextToSize(content, maxWidth);
-                    pdf.text(lines, margin, yPosition);
-                    yPosition += (lines.length * 12 * 0.5) + 8;
-                } else if (block.type === 'bulletListItem' || block.type === 'numberedListItem') {
-                    pdf.setFontSize(12);
-                    pdf.setFont('helvetica', 'normal');
-                    checkPageBreak(12 * 0.5);
-                    const bullet = block.type === 'bulletListItem' ? '• ' : '  ';
-                    const lines = pdf.splitTextToSize(bullet + content, maxWidth - 10);
-                    pdf.text(lines, margin + 10, yPosition);
-                    yPosition += (lines.length * 12 * 0.5) + 6;
+            let number = 0;
+            textBlocks(blocks).forEach(block => {
+                const size = block.type === 'heading' ? Math.max(14, 20 - 2 * block.props.level) : 12;
+                pdf.setFontSize(size);
+                pdf.setFont('helvetica', block.type === 'heading' ? 'bold' : 'normal');
+                number = block.type === 'numberedListItem' ? number + 1 : 0;
+                const prefix = block.type === 'bulletListItem' ? '- ' : number ? `${number}. ` : '';
+                for (const line of pdf.splitTextToSize(prefix + blockText(block), maxWidth)) {
+                    checkPageBreak(size / 2);
+                    pdf.text(line, margin, yPosition);
+                    yPosition += size / 2;
                 }
+                yPosition += 4;
             });
 
             pdf.save('document.pdf');
@@ -141,17 +128,11 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
                 return;
             }
 
+            const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } = await import('docx');
             const docParagraphs: Paragraph[] = [];
 
-            blocks.forEach((block: Block) => {
-                const content = Array.isArray(block.content) 
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    ? block.content.map((c: any) => {
-                        if ('text' in c) return c.text;
-                        if ('content' in c && typeof c.content === 'string') return c.content;
-                        return '';
-                    }).join('') 
-                    : '';
+            textBlocks(blocks).forEach(block => {
+                const content = blockText(block);
 
                 if (block.type === 'heading') {
                     const level = block.props?.level === 1 ? HeadingLevel.HEADING_1 :
@@ -162,7 +143,7 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
                             heading: level,
                         })
                     );
-                } else if (block.type === 'paragraph') {
+                } else if (block.type !== 'bulletListItem' && block.type !== 'numberedListItem') {
                     docParagraphs.push(
                         new Paragraph({
                             children: [new TextRun(content)],
@@ -244,14 +225,13 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
                 }
 
                 if (format === 'markdown') {
-                    const markdown = await blocksToMarkdown(blocks, editor.pmSchema, editor, { document });
+                    const markdown = editor.blocksToMarkdownLossy(blocks);
                     downloadFile('document.md', markdown, MIME_TYPES.markdown);
                     return;
                 }
 
                 if (format === 'html') {
-                    if (!exporter) throw new Error('Missing HTML exporter');
-                    const html = exporter.exportBlocks(blocks, { document });
+                    const html = editor.blocksToHTMLLossy(blocks);
                     downloadFile('document.html', html, MIME_TYPES.html);
                 }
             } catch (error) {
@@ -259,7 +239,7 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
                 toast.error(t('importExport.exportError'));
             }
         },
-        [editor, exporter, t]
+        [editor, t]
     );
 
     const insertBlocks = useCallback(
@@ -269,10 +249,7 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
                 return;
             }
 
-            const target = editor.getTextCursorPosition()?.block ?? editor.topLevelBlocks.at(-1) ?? editor.topLevelBlocks[0];
-            if (target) {
-                editor.insertBlocks(blocks, target);
-            }
+            editor.insertBlocks(blocks, editor.getTextCursorPosition().block, "after");
 
             toast.success(t('importExport.mergeSuccess'));
         },
@@ -285,6 +262,10 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
             if (!file || !editor) return;
 
             try {
+                if (file.size > 5_000_000) {
+                    toast.error("Choose a file smaller than 5 MB.");
+                    return;
+                }
                 const text = await file.text();
                 const extension = file.name.split('.').pop()?.toLowerCase();
                 let blocks: Block[] = [];
@@ -292,16 +273,25 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
                 if (extension === 'json') {
                     const parsed = JSON.parse(text);
                     if (Array.isArray(parsed)) {
-                        blocks = parsed as Block[];
+                        // A second import must not reuse IDs already in the note.
+                        const stripIds = (items: Block[]) => {
+                            for (const item of items) {
+                                if (!item || !Object.hasOwn(editor.schema.blockSchema, item.type)) throw new Error("Invalid block");
+                                Reflect.deleteProperty(item, "id");
+                                if (item.children) stripIds(item.children);
+                            }
+                        };
+                        stripIds(parsed);
+                        blocks = parsed;
                     } else {
                         throw new Error('Invalid JSON structure');
                     }
-                } else if (extension === 'md' || file.type.includes('markdown') || file.type.includes('md')) {
-                    blocks = await markdownToBlocks(text, editor.pmSchema);
+                } else if (extension === 'md' || extension === 'markdown' || file.type.includes('markdown')) {
+                    blocks = editor.tryParseMarkdownToBlocks(text);
                     // Convert mermaid code blocks to mermaid diagram blocks
                     blocks = convertMermaidCodeBlocks(blocks);
-                } else if (extension === 'html' || file.type.includes('html')) {
-                    blocks = await HTMLToBlocks(text, editor.pmSchema);
+                } else if (extension === 'html' || extension === 'htm' || file.type.includes('html')) {
+                    blocks = editor.tryParseHTMLToBlocks(text);
                 } else {
                     toast.error(t('importExport.unsupportedFile'));
                     return;
@@ -325,8 +315,10 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
     );
 
     const handleImportClick = (type: 'markdown' | 'html' | 'json') => {
-        setSelectedImportType(type);
-        fileInputRef.current?.click();
+        const input = fileInputRef.current;
+        if (!input) return;
+        input.accept = {markdown: '.md,.markdown', html: '.html,.htm', json: '.json'}[type];
+        input.click();
     };
 
     return (
@@ -334,33 +326,11 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
             <input
                 ref={fileInputRef}
                 type="file"
-                accept={
-                    selectedImportType === 'markdown' ? '.md,.markdown' :
-                        selectedImportType === 'html' ? '.html,.htm' :
-                            selectedImportType === 'json' ? '.json' :
-                                '.md,.markdown,.html,.htm,.json'
-                }
                 className="hidden"
                 onChange={handleFileChange}
             />
             <Dialog open={isOpen} onOpenChange={setIsOpen}>
-                <DialogTrigger asChild>
-                    {asMenuItem ? (
-                        <span className="cursor-pointer" onClick={() => setIsOpen(true)}>
-                            {t('importExport.trigger')}
-                        </span>
-                    ) : (
-                        <Button variant="outline" size="sm" className="gap-2" disabled={!editor || isExporting}>
-                            {isExporting ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                                <Download className="h-4 w-4" />
-                            )}
-                            {t('importExport.trigger')}
-                        </Button>
-                    )}
-                </DialogTrigger>
-                <DialogContent className="max-w-2xl">
+                <DialogContent className="sm:max-w-2xl max-h-[90dvh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>{t('importExport.trigger')}</DialogTitle>
                         <DialogDescription>
@@ -368,7 +338,7 @@ function ImportExportMenu({ editor, asMenuItem = false }: ImportExportMenuProps)
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="grid grid-cols-2 gap-6 py-4">
+                    <div className="grid sm:grid-cols-2 gap-6 py-4">
                         {/* Export Section */}
                         <div className="space-y-4">
                             <div className="flex items-center gap-2 border-b pb-2">
