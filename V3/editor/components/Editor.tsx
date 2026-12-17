@@ -4,6 +4,7 @@ import { useRoom, useSelf } from "@liveblocks/react/suspense";
 import { useState, useEffect, useCallback, memo } from "react";
 import * as Y from "yjs";
 import { LiveblocksYjsProvider } from "@liveblocks/yjs";
+import { withCollaboration, type CollaborationOptions } from "@blocknote/core/yjs";
 import { BlockNoteView } from "@blocknote/shadcn";
 import "@blocknote/shadcn/style.css";
 import "@blocknote/core/fonts/inter.css";
@@ -121,7 +122,7 @@ const BlockNote = memo(function BlockNote({
           }
         }
       });
-    });
+    }, false); // Loading the room and other users' edits aren't local saves.
 
     return unsubscribe;
   }, [editor, triggerSave, saveContent]);
@@ -302,6 +303,7 @@ const BlockNote = memo(function BlockNote({
 });
 
 type EditorComponentProps = {
+  savedText: string;
   darkMode?: boolean;
   onEditorReady?: (editor: BlockNoteEditor | null) => void;
   onCommentClick?: (selectedText: string) => void;
@@ -309,6 +311,7 @@ type EditorComponentProps = {
 };
 
 function Editor({
+  savedText,
   darkMode = false,
   onEditorReady,
   onCommentClick,
@@ -319,6 +322,9 @@ function Editor({
   const [provider, setProvider] = useState<LiveblocksYjsProvider | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [editor, setEditor] = useState<BlockNoteEditor<any> | null>(null);
+  const [recovery, setRecovery] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [initialText] = useState(savedText);
 
   useEffect(() => {
     if (!room) {
@@ -329,7 +335,12 @@ function Editor({
     const yProvider = new LiveblocksYjsProvider(room, yDoc);
     const yFragment = yDoc.getXmlFragment("root");
 
-    const initializeEditor = async () => {
+    const timeout = setTimeout(() => setFailed(true), 15000);
+    const initializeEditor = (synced: boolean) => {
+      if (!synced) return;
+      yProvider.off("sync", initializeEditor);
+      clearTimeout(timeout);
+      setFailed(false);
       try {
         // Create UndoManager for the fragment
         const undoManager = new Y.UndoManager(yFragment);
@@ -458,7 +469,7 @@ function Editor({
           },
         });
 
-        const blockNoteEditor = BlockNoteEditor.create({
+        const blockNoteEditor = BlockNoteEditor.create(withCollaboration({
           schema,
           pasteHandler: customPasteHandler as any, // eslint-disable-line @typescript-eslint/no-explicit-any
           collaboration: {
@@ -469,7 +480,8 @@ function Editor({
                 room.getSelf()?.info?.color ||
                 stringToColor(room.getSelf()?.info?.email || "1"),
             },
-            provider: yProvider,
+            // Liveblocks implements the cursor protocol with its own Awareness type.
+            provider: yProvider as unknown as CollaborationOptions["provider"],
           },
           _tiptapOptions: {
             editorProps: {
@@ -478,7 +490,15 @@ function Editor({
               },
             },
           },
-        });
+        }));
+
+        if (initialText.trim()) {
+          blockNoteEditor.onMount(() => {
+            if (blockNoteEditor.isEmpty && !blockNoteEditor.document[0]?.children.length) {
+              setRecovery(initialText);
+            }
+          });
+        }
 
         // Send UndoManager to parent component
         onUndoManagerReady?.(undoManager);
@@ -491,19 +511,39 @@ function Editor({
         setDoc(yDoc);
         setProvider(yProvider);
       } catch (error) {
+        setFailed(true);
         console.error("Failed to create BlockNote editor:", error);
       }
     };
 
-    initializeEditor();
+    yProvider.on("sync", initializeEditor);
+    if (yProvider.synced) initializeEditor(true);
 
     return () => {
+      clearTimeout(timeout);
+      yProvider.off("sync", initializeEditor);
       onEditorReady?.(null);
       onUndoManagerReady?.(null); // Critical: notify parent that UndoManager is no longer available
       yProvider?.destroy();
       yDoc?.destroy();
     };
-  }, [onEditorReady, onUndoManagerReady, room]);
+  }, [onEditorReady, onUndoManagerReady, room, initialText]);
+
+  useEffect(() => {
+    if (!editor || !recovery) return;
+    return editor.onChange(() => {
+      if (!editor.isEmpty) setRecovery(null);
+    });
+  }, [editor, recovery]);
+
+  if (failed) {
+    return (
+      <section role="alert">
+        <p>Could not load the live note. <button className="underline" onClick={() => window.location.reload()}>Retry</button></p>
+        {savedText && <p className="mt-4 whitespace-pre-wrap break-words">{savedText}</p>}
+      </section>
+    );
+  }
 
   if (!room) {
     return (
@@ -566,6 +606,26 @@ function Editor({
 
       {/* Editor with top margin to create space */}
       <div className="mt-12">
+        {recovery && (
+          <section className="mb-6 rounded border p-4">
+            <p>The live note is empty. Here’s the last saved text.</p>
+            <p className="my-4 whitespace-pre-wrap break-words">{recovery}</p>
+            <button className="underline" onClick={() => {
+              if (!provider.synced) {
+                toast.error("Wait for the note to reconnect before restoring.");
+                return;
+              }
+              if (!editor.isEmpty || editor.document[0]?.children.length) {
+                setRecovery(null);
+                return;
+              }
+              editor.replaceBlocks(editor.document, recovery.split(/\r?\n/).map(content => ({
+                type: "paragraph" as const, content,
+              })));
+              setRecovery(null);
+            }}>Restore saved text</button>
+          </section>
+        )}
         <BlockNote
           doc={doc}
           provider={provider}
