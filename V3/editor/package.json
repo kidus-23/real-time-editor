@@ -33,7 +33,7 @@
     "@radix-ui/react-tabs": "^1.2.4",
     "@radix-ui/react-tooltip": "^1.4.4",
     "@types/animejs": "^4.0.0",
-    "animejs": "^4.2.2",
+    "animejs": "^5.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "d3": "^7.9.0",
