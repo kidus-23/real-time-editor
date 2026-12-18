@@ -23,6 +23,7 @@ import {
 export const metadata: Metadata = {
   title: "Ken | Collaborative writing",
   description: "Write together in real time, discuss drafts and revisit past versions with Ken.",
+  other: { "site-kind": "software", "page-type": "software" },
 };
 
 export default async function RootLayout({
@@ -43,7 +44,7 @@ export default async function RootLayout({
       <PHProvider>
         <PostHogUserIdentify />
         <LiveBlocksProvider>
-          <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} suppressHydrationWarning>
+          <html data-type="software" lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} suppressHydrationWarning>
             <body suppressHydrationWarning>
               <ThemeProvider
                 attribute="class"

@@ -13,7 +13,7 @@ function LanguageSwitcher() {
 
     return (
         <Select value={locale} onValueChange={handleChange} disabled={isPending}>
-            <SelectTrigger className="w-[140px]" aria-label={t('languageSwitcher.button')}>
+            <SelectTrigger className="min-h-11 w-40 bg-card" aria-label={t('languageSwitcher.button')}>
                 <SelectValue placeholder={t('languageSwitcher.button')} />
             </SelectTrigger>
             <SelectContent>

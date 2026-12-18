@@ -111,7 +111,7 @@ function Document({
   >(null);
   const latestTitle = useRef("");
   const isOwner = useOwner();
-  const { theme } = useTheme();
+  const { resolvedTheme } = useTheme();
   const { user } = useUser();
   const { t } = useTranslation();
   const [blockEditor, setBlockEditor] = useState<BlockNoteEditor | null>(null);
@@ -409,9 +409,9 @@ function Document({
   };
 
   return (
-    <div className="min-h-screen w-full bg-white dark:bg-[#0f0f0f] transition-colors duration-300">
+    <div className="min-h-[calc(100dvh-69px)] w-full bg-background">
       {/* Header with document controls */}
-      <header className={`sticky ${zenMode ? "top-0" : "top-[69px]"} z-10 bg-white dark:bg-[#0f0f0f] border-b px-3 sm:px-6 py-3`}>
+      <header className={`sticky ${zenMode ? "top-0" : "top-[69px]"} z-10 border-b bg-card px-3 py-2 sm:px-6`}>
         <div className="w-full">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {/* Document title form */}
@@ -425,7 +425,7 @@ function Document({
                 onChange={(e) => setInput(e.target.value)}
                 aria-label={t("document.placeholders.title")}
                 maxLength={1000}
-                className="font-serif text-2xl md:text-3xl border-0 shadow-none hover:bg-stone-100 dark:hover:bg-stone-800 bg-transparent px-2 h-auto min-w-0 tracking-tight"
+                className="min-h-11 min-w-0 border-0 bg-transparent px-2 font-serif text-2xl tracking-tight shadow-none hover:bg-secondary md:text-3xl dark:bg-transparent"
                 placeholder={t("document.placeholders.title")}
               />
               <Button
@@ -433,7 +433,7 @@ function Document({
                 type="submit"
                 variant="ghost"
                 size="sm"
-                className="opacity-70 group-hover:opacity-100 transition-all hover:scale-105 active:scale-95 rounded-lg text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white font-medium"
+                className="min-h-11 font-medium"
               >
                 {isUpdating ? t("document.actions.saving") : t("document.actions.save")}
               </Button>
@@ -453,7 +453,7 @@ function Document({
                   onClick={() => undoManager?.undo()}
                   disabled={!canUndo}
                   title="Undo (Ctrl+Z)"
-                  className="h-8 w-8"
+                  className="size-11"
                 >
                   <Undo className="h-4 w-4" />
                 </Button>
@@ -463,23 +463,23 @@ function Document({
                   onClick={() => undoManager?.redo()}
                   disabled={!canRedo}
                   title="Redo (Ctrl+Y)"
-                  className="h-8 w-8"
+                  className="size-11"
                 >
                   <Redo className="h-4 w-4" />
                 </Button>
               </div>
 
-              <div className="flex items-center text-sm text-gray-700 dark:text-gray-300 bg-gray-100/80 dark:bg-gray-800/80 px-3 py-1.5 rounded-full border border-gray-200/20 dark:border-gray-700/20">
+              <div className="hidden items-center rounded-md border bg-secondary px-3 py-1.5 text-sm text-muted-foreground sm:flex">
                 {isOwner ? (
                   <div className="flex items-center gap-2">
-                    <Crown size={15} className="text-amber-500 dark:text-amber-400" />
+                    <Crown size={15} className="text-ring" />
                     <span className="font-semibold">
                       {t("document.roles.owner")}
                     </span>
                   </div>
                 ) : (
                   <div className="flex items-center gap-2">
-                    <User size={15} className="text-blue-600 dark:text-blue-400" />
+                    <User size={15} />
                     <span className="font-semibold">
                       {t("document.roles.editor")}
                     </span>
@@ -487,6 +487,11 @@ function Document({
                 )}
               </div>
 
+              <Button aria-label={t("document.actions.viewComments")} variant="ghost" size="icon" className="relative size-11"
+                onClick={() => setIsCommentsSidebarOpen(true)}>
+                <MessageSquare size={17} />
+                {activeCommentsCount > 0 && <span className="absolute end-1 top-0.5 rounded bg-accent px-1 text-xs text-accent-foreground">{activeCommentsCount}</span>}
+              </Button>
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -494,7 +499,7 @@ function Document({
                       onClick={() => setZenMode(!zenMode)}
                       variant="ghost"
                       size="icon"
-                      className="hover:scale-105 active:scale-95 transition-transform rounded-full"
+                      className="size-11"
                     >
                       {zenMode ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
                     </Button>
@@ -507,7 +512,7 @@ function Document({
 
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
-                  <Button aria-label="Document actions" variant="ghost" size="icon" className="hover:scale-105 active:scale-95 transition-transform rounded-full">
+                  <Button aria-label="Document actions" variant="ghost" size="icon" className="size-11">
                     <MoreHorizontal className="h-5 w-5" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -674,23 +679,20 @@ function Document({
         </DialogContent>
       </Dialog>
 
-      <main className={`w-full px-4 md:px-8 lg:px-12 py-6 relative ${
-                fullWidth ? 'max-w-full' : 'max-w-[1400px]'
-            } mx-auto transition-[max-width] duration-150 ease-out overflow-x-hidden`}>
-                <div className="min-h-[80vh] overflow-y-auto isolate">
-            <Editor
-          key={id}
-          savedText={typeof data.content === "string" ? data.content : ""}
-          darkMode={theme === "dark"}
-          onEditorReady={setBlockEditor}
-          onCommentClick={handleCommentClick}
-          onUndoManagerReady={setUndoManager}
-        />
-                </div>
+      <main className={`editor-desk mx-auto grid w-full gap-4 px-2 py-4 sm:px-6 sm:py-7 ${fullWidth ? "" : "max-w-5xl"} ${isTocOpen ? "xl:grid-cols-[minmax(0,1fr)_14rem]" : ""}`}>
+        {isTocOpen && blockEditor && <InlineTableOfContents containerSelector="main .bn-editor" />}
+        <div className="isolate min-h-[76dvh] min-w-0 rounded-lg border bg-card py-5 sm:py-8 xl:col-start-1 xl:row-start-1">
+          <Editor
+            key={id}
+            savedText={typeof data.content === "string" ? data.content : ""}
+            darkMode={resolvedTheme === "dark"}
+            onEditorReady={setBlockEditor}
+            onCommentClick={handleCommentClick}
+            onUndoManagerReady={setUndoManager}
+          />
+        </div>
       </main>
 
-      {/* Table of Contents - Sticky top-right */}
-      {isTocOpen && blockEditor && <InlineTableOfContents containerSelector="main .bn-editor" />}
       {isOwner && <InviteUser roomId={id} isOpen={inviteOpen} setIsOpen={setInviteOpen} />}
       {blockEditor && <ImportExportMenu key={id} editor={blockEditor} isOpen={filesOpen} setIsOpen={setFilesOpen} />}
 
@@ -716,9 +718,9 @@ function Document({
       />
 
       <Sheet open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
-        <SheetContent side="right" className="w-full sm:max-w-4xl p-0">
-          <SheetHeader>
-            <SheetTitle>Version History</SheetTitle>
+        <SheetContent side="right" className="flex w-full flex-col gap-0 bg-card p-0 sm:max-w-4xl">
+          <SheetHeader className="border-b pe-12">
+            <SheetTitle className="font-serif text-2xl">Version history</SheetTitle>
           </SheetHeader>
 
           {blockEditor && (

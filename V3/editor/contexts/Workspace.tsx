@@ -17,7 +17,7 @@ export function Workspace({ email, children }: { email?: string; children: React
       stop: () => void;
       shared: boolean;
       opened: number;
-      draft?: Pick<Draft, "title" | "content">;
+      draft?: Pick<Draft, "title" | "content" | "tags">;
       status: "pending" | "ready" | "error";
     }>();
     let frame = 0;
@@ -66,6 +66,9 @@ export function Workspace({ email, children }: { email?: string; children: React
           current.draft = fields && {
             title: typeof fields.title === "string" ? fields.title : "",
             content: typeof fields.content === "string" ? fields.content : "",
+            tags: Array.isArray(fields.tags)
+              ? [...new Set(fields.tags.filter((tag): tag is string => typeof tag === "string" && !!tag.trim()))]
+              : [],
           };
           current.status = "ready";
           schedule();

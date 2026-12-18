@@ -2,7 +2,6 @@
 
 import { useParams } from 'next/navigation';
 import VersionHistory from '@/components/VersionHistory';
-import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 
@@ -11,19 +10,17 @@ export default function VersionHistoryPage() {
   const documentId = params.id as string;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="border-b p-4">
-        <Link href={`/doc/${documentId}`}>
-          <Button variant="ghost" size="sm" className="gap-2">
-            <ArrowLeft className="h-4 w-4" />
-            Back to document
-          </Button>
+    <main className="desk-page">
+      <header className="mb-6">
+        <Link href={`/doc/${documentId}`} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4 rtl:rotate-180" />
+          Back to document
         </Link>
+        <h1 className="desk-title">Version history</h1>
       </header>
-      
-      <main className="flex-1 overflow-hidden">
+      <div className="flex min-h-[28rem] overflow-hidden rounded-lg border bg-card">
         <VersionHistory documentId={documentId} />
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }

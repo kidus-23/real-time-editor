@@ -304,7 +304,7 @@ const en = {
     },
     apiKeys: {
         title: "API Key Settings",
-        description: "Configure your own API keys to use AI features. Your keys are stored locally and never sent to our servers.",
+        description: "Add your own API keys to use AI features. Ken stores them in this browser and sends the relevant key with AI requests.",
         openrouter: "OpenRouter",
         gemini: "Google Gemini",
         cloudflare: "Cloudflare AI",
