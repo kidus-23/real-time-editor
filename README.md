@@ -38,7 +38,7 @@ to see changes", no lost work, no version chaos.
 
 | Layer | Tech |
 |---|---|
-| App | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4 |
+| App | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
 | Editor | BlockNote 0.57 (ProseMirror) with custom blocks |
 | Realtime | Liveblocks 3 + Yjs (CRDT), per-document rooms |
 | Data | Firebase (Firestore + Admin SDK) with hardened security rules |
@@ -50,8 +50,8 @@ to see changes", no lost work, no version chaos.
 
 The browser talks to Liveblocks rooms for the *live* document, while Firestore
 holds the *durable* copy — content autosaves server-side through Next.js server
-actions, which are the only path that can write documents (browser writes are
-locked down by security rules). Snapshots of every document live in a
+actions. Search, breadcrumbs and the document list reuse the same live
+subscriptions after Firebase sign-in. Snapshots of every document live in a
 `versions` subcollection, the AI endpoints sit behind `/api/*` routes, and the
 Cloudflare worker in `V3/cloudflare` handles the heavy AI lifting off the main
 server.
@@ -61,12 +61,16 @@ server.
 ```bash
 git clone https://github.com/kidus-23/real-time-editor.git
 cd real-time-editor/V3/editor
-npm install
+npm ci
 cp .env.example .env.local   # fill in your keys
 npm run dev
 ```
 
 Open http://localhost:4000.
+
+Use Node 24 to match CI. Run `npm test`, `npm run lint`, `npx tsc --noEmit`
+and `npm run build` in `V3/editor`. The worker tests run separately with
+`npm ci` and `npm test -- --run` in `V3/cloudflare/solitary-mouse-1682`.
 
 ### Environment variables
 
@@ -74,16 +78,16 @@ Everything the app needs is documented inline in
 [`V3/editor/.env.example`](V3/editor/.env.example):
 
 - **Clerk** — `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`
-- **Liveblocks** — `NEXT_PUBLIC_LIVEBLOCKS_PUBLIC_KEY`, `LIVEBLOCKS_PRIVATE_KEY`
+- **Liveblocks** — `LIVEBLOCKS_PRIVATE_KEY` (the browser uses `/auth-endpoint`)
 - **Firebase Admin** — `FIREBASE_SERVICE_ACCOUNT_KEY` (stringified service account)
 - **AI** — `GOOGLE_AI_API_KEY` / `OPENROUTER_API_KEY` (optional, BYOK supported)
 - **PostHog** — `NEXT_PUBLIC_POSTHOG_KEY` (optional)
 
 ### Firebase rules
 
-`firestore.rules` ships with the repo — documents and version history are
-readable, but every write goes through server actions with verified room
-membership. Deploy with `firebase deploy --only firestore:rules`.
+`firestore.rules` restricts document reads to room members. The browser can
+update titles and tags and write authorized version snapshots. Server actions
+verify membership separately. Deploy with `firebase deploy --only firestore:rules`.
 
 ## Repository layout
 
@@ -98,9 +102,7 @@ firestore.rules # security rules for Firestore
 - Clerk is currently running with development keys in the deployed
   environment — the console warning is expected until production keys are
   configured.
-- The live Liveblocks room is the session's working copy; the durable copy is
-  what the autosave writes to Firestore. Always trust the version history to
-  have your back.
+- Firestore search uses the last autosaved text. It can lag behind live edits.
 
 ---
 

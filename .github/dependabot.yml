@@ -9,6 +9,10 @@ updates:
     # Security patches and semver-compatible updates; majors need manual
     # review (see the BlockNote 0.57 upgrade plan).
     open-pull-requests-limit: 10
+    # eslint-config-next currently requires TypeScript <6.1.
+    ignore:
+      - dependency-name: "typescript"
+        versions: [">=7.0.0 <8.0.0"]
     groups:
       minor-and-patch:
         update-types:

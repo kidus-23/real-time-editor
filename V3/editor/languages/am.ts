@@ -117,6 +117,7 @@ const am = {
         noDocuments: "ገና ሰነዶች የሉም",
     },
     newDocumentButton: {
+        failed: "ሰነዱን መፍጠር አልተቻለም። እንደገና ይሞክሩ።",
         button: "አዲስ ሰነድ",
         creating: "በመፍጠር ላይ...",
     },
@@ -284,6 +285,9 @@ const am = {
         },
     },
     searchDialog: {
+        failed: "አንዳንድ ሰነዶችን መጫን አልተቻለም። ገጹን ያድሱ።",
+        all: "ሁሉም ሰነዶች",
+        toggle: "የጎን አሞሌን ክፈት ወይም ዝጋ",
         title: "ሰነዶችን ይፈልጉ",
         placeholder: "በርዕስ ወይም ይዘት ይፈልጉ...",
         button: "ፈልግ",

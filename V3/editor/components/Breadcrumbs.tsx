@@ -1,113 +1,38 @@
-'use client'
+"use client";
 
-import { usePathname } from "next/navigation"
-import {
-    Breadcrumb,
-    BreadcrumbItem,
-    BreadcrumbLink,
-    BreadcrumbPage,
-    BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
-import { Fragment, useEffect, useState, useMemo } from "react";
+import { Fragment } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useWorkspace } from "@/contexts/Workspace";
 import { useTranslation } from "@/hooks/useTranslation";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "@/firebase";
+import { Breadcrumb, BreadcrumbList, BreadcrumbItem, BreadcrumbPage, BreadcrumbSeparator } from "./ui/breadcrumb";
 
-function Breadcrumbs() {
-    const path = usePathname() || "/";
-    const { t } = useTranslation();
-    const [documentTitles, setDocumentTitles] = useState<Record<string, string>>({});
-
-    // Keep original segments for building hrefs
-    const originalSegments = useMemo(() => path.split("/").filter(Boolean), [path]);
-
-    // Fetch document titles for doc IDs
-    useEffect(() => {
-        const fetchDocumentTitles = async () => {
-            const titles: Record<string, string> = {};
-            const segments = path.split("/").filter(Boolean);
-
-            for (let i = 0; i < segments.length; i++) {
-                const segment = segments[i];
-
-                // Check if this is a document ID (comes after "doc" segment)
-                if (i > 0 && segments[i - 1] === "doc") {
-                    try {
-                        const docRef = doc(db, "documents", segment);
-                        const docSnap = await getDoc(docRef);
-
-                        if (docSnap.exists()) {
-                            titles[segment] = docSnap.data()?.title || segment;
-                        } else {
-                            titles[segment] = segment;
-                        }
-                    } catch (error) {
-                        console.error("Error fetching document title:", error);
-                        titles[segment] = segment;
-                    }
-                }
-            }
-
-            setDocumentTitles(titles);
-        };
-
-        fetchDocumentTitles();
-    }, [path]);
-
-    // Map segments to display names with i18n support
-    const getDisplayName = (segment: string, index: number) => {
-        // Check if it's a document ID
-        if (index > 0 && originalSegments[index - 1] === "doc" && documentTitles[segment]) {
-            return documentTitles[segment];
-        }
-
-        // Translate known route segments
-        const routeTranslations: Record<string, string> = {
-            "doc": t("breadcrumbs.document"),
-            "graph": t("breadcrumbs.graph"),
-            "settings": t("breadcrumbs.settings"),
-        };
-
-        return routeTranslations[segment] || decodeURIComponent(segment.replace(/-/g, " "));
-    };
-
-    return (
-        <Breadcrumb className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-neutral-300 overflow-hidden">
-            <BreadcrumbItem>
-                <BreadcrumbLink
-                    href="/"
-                    className="px-1 py-0.5 rounded hover:bg-gray-50 dark:hover:bg-neutral-900 transition text-gray-800 dark:text-neutral-300 font-semibold"
-                >
-                    {t("breadcrumbs.home")}
-                </BreadcrumbLink>
-            </BreadcrumbItem>
-
-            {originalSegments.map((segment, index) => {
-                const href = `/${originalSegments.slice(0, index + 1).join("/")}`;
-                const isLast = index === originalSegments.length - 1;
-                const displayName = getDisplayName(segment, index);
-
-                return (
-                    <Fragment key={`${segment}-${index}`}>
-                        <BreadcrumbSeparator className="text-gray-400 dark:text-neutral-600 flex items-center" />
-                        <BreadcrumbItem>
-                            {isLast ? (
-                                <BreadcrumbPage className="font-bold text-gray-900 dark:text-white capitalize truncate px-1 py-0.5 max-w-[200px]">
-                                    {displayName}
-                                </BreadcrumbPage>
-                            ) : (
-                                <BreadcrumbLink
-                                    href={href}
-                                    className="px-1 py-0.5 rounded hover:bg-gray-50 dark:hover:bg-neutral-900 transition capitalize truncate max-w-[200px] text-gray-800 dark:text-neutral-300 font-semibold"
-                                >
-                                    {displayName}
-                                </BreadcrumbLink>
-                            )}
-                        </BreadcrumbItem>
-                    </Fragment>
-                );
-            })}
-        </Breadcrumb>
-    )
+export default function Breadcrumbs() {
+  const { drafts } = useWorkspace();
+  const { t } = useTranslation();
+  const path = usePathname();
+  const parts = ["", ...path.split("/").filter(Boolean)];
+  const labels = new Map([["", "home"], ["graph", "graph"], ["settings", "settings"], ["doc", "document"]]);
+  return (
+    <Breadcrumb>
+      <BreadcrumbList className="flex-nowrap overflow-hidden">
+        {parts.map((part, i) => {
+          const href = parts.slice(0, i + 1).join("/") || "/";
+          const label = parts[i - 1] === "doc"
+            ? drafts.find(d => d.id === part)?.title || t("document.placeholders.title")
+            : labels.has(part) ? t(`breadcrumbs.${labels.get(part)}`) : part;
+          const last = i === parts.length - 1;
+          return (
+            <Fragment key={href}>
+              {i > 0 && <BreadcrumbSeparator className="hidden sm:block rtl:rotate-180" />}
+              <BreadcrumbItem className={`min-w-0 ${last ? "" : "hidden sm:inline-flex"}`}>
+                {last ? <BreadcrumbPage className="truncate font-medium">{label}</BreadcrumbPage> :
+                  <Link className="max-w-48 truncate hover:underline" href={href}>{label}</Link>}
+              </BreadcrumbItem>
+            </Fragment>
+          );
+        })}
+      </BreadcrumbList>
+    </Breadcrumb>
+  );
 }
-export default Breadcrumbs

@@ -117,6 +117,7 @@ const en = {
         noDocuments: "No documents yet",
     },
     newDocumentButton: {
+        failed: "Could not create the document. Please try again.",
         button: "New Document",
         creating: "Creating...",
     },
@@ -284,6 +285,9 @@ const en = {
         },
     },
     searchDialog: {
+        failed: "Some documents could not load. Refresh to retry.",
+        all: "All documents",
+        toggle: "Toggle sidebar",
         title: "Search Documents",
         placeholder: "Search by title or content...",
         button: "Search",

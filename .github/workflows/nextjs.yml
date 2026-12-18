@@ -11,6 +11,8 @@
 name: CI — build editor
 
 on:
+  pull_request:
+    branches: ["next.js-15,-cloudflasre-and-firebase"]
   # Runs on pushes targeting the default branch
   push:
     branches: ["next.js-15,-cloudflasre-and-firebase"]
@@ -22,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-editor
+  group: ci-editor-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,12 +40,18 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: V3/editor/package-lock.json
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Test and typecheck
+        run: |
+          npm test
+          npm run lint
+          npx tsc --noEmit
 
       # The build imports server modules that throw at load time when
       # credentials are missing (liveblocks.ts, firebase-admin.ts). CI has

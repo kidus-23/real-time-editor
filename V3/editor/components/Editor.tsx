@@ -86,38 +86,27 @@ const BlockNote = memo(function BlockNote({
 
   useLinkPreviewDetection(editor);
 
-  const saveContent = useCallback(async () => {
-    const snapshot = editor.prosemirrorState.doc;
-    const editorContent = snapshot.textBetween(0, snapshot.content.size, "\n");
-
-    // An empty string is a valid document state: deleting all content must be
-    // persisted too, or a reload restores the old text.
-
-    // A failed write must reach useAutoSave, otherwise it clears the dirty
-    // flag and the user loses the change without any warning.
+  const saveContent = useCallback(async (editorContent: string) => {
     const result = await saveDocumentContent(roomId, editorContent);
     if (!result.success) {
       toast.error("Changes could not be saved; retrying automatically.");
       throw new Error(result.error || "Failed to save document content");
     }
-    console.log("Document content saved successfully");
-  }, [roomId, editor]);
+  }, [roomId]);
 
-  const { triggerSave } = useAutoSave({
-    saveFunction: saveContent,
-    debounceMs: 2000,
-    minIntervalMs: 30000,
-  });
+  const triggerSave = useAutoSave(roomId);
 
   useEffect(() => {
     if (!editor) return;
 
-    const unsubscribe = editor.onChange(() => {
-      triggerSave();
+    const unsubscribe = editor.onChange((instance, { getChanges }) => {
+      // ProseMirror nodes are immutable. Serialize only when the queued write runs.
+      const snapshot = instance.prosemirrorState.doc;
+      triggerSave(() => saveContent(snapshot.textBetween(0, snapshot.content.size, "\n")));
 
       // Auto-convert code blocks with language="mermaid" to mermaid diagram blocks
-      const blocks = editor.document;
-      blocks.forEach((block) => {
+      getChanges().forEach(({ type, block }) => {
+        if (type === "delete") return;
         if (
           block.type === "codeBlock" &&
           block.props?.language === "mermaid" &&
@@ -137,7 +126,7 @@ const BlockNote = memo(function BlockNote({
     }, false); // Loading the room and other users' edits aren't local saves.
 
     return unsubscribe;
-  }, [editor, triggerSave]);
+  }, [editor, triggerSave, saveContent]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
