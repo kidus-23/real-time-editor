@@ -20,7 +20,7 @@ function Header({ className = '' }: { className?: string }) {
     }, []);
 
     return (
-        <div className={`bg-white dark:bg-[#0f0f0f] border-b border-gray-200 dark:border-gray-800 sticky top-0 z-50 flex items-center justify-between px-6 py-4 transition-all duration-300 ${className}`}>
+        <header className={`sticky top-0 z-40 flex h-[69px] items-center justify-between gap-2 border-b bg-card px-3 sm:px-6 ${className}`}>
             <div className="hidden h-9 md:block">
                 {mounted && theme === 'dark' ? (
                     <Image 
@@ -48,18 +48,18 @@ function Header({ className = '' }: { className?: string }) {
             </div>
 
             {/* Breadcrumbs */}
-            <div className="min-w-0 max-md:ms-8"><Breadcrumbs /></div>
+            <div className="min-w-0 max-md:ms-11"><Breadcrumbs /></div>
 
-            <div className="flex items-center gap-4">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-3">
                 {mounted && (
                     <Button
                         variant="ghost"
-                        className="rounded-full w-10 h-10 p-0 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-200"
+                        className="size-11 rounded-md p-0 text-foreground hover:bg-secondary"
                         onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
                         title={theme === 'dark' ? t("header.theme.light") : t("header.theme.dark")}
                         aria-label={theme === 'dark' ? t("header.theme.light") : t("header.theme.dark")}
                     >
-                        {theme === 'dark' ? <SunIcon size={16} className="text-yellow-400" /> : <MoonIcon size={16} className="text-indigo-600" />}
+                        {theme === 'dark' ? <SunIcon size={17} /> : <MoonIcon size={17} />}
                     </Button>
                 )}
 
@@ -72,7 +72,7 @@ function Header({ className = '' }: { className?: string }) {
                     </div>
                 </Show>
             </div>
-        </div>
+        </header>
     )
 }
 

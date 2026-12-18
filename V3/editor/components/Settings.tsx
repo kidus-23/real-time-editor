@@ -1,190 +1,72 @@
-'use client'
+"use client";
 
-import { useState } from 'react'
-import { useTheme } from 'next-themes'
-import { useUser } from '@clerk/nextjs'
-import { Button } from './ui/button'
-import LanguageSwitcher from './LanguageSwitcher'
-import { Switch } from './ui/switch'
-import { Label } from './ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
-import { Input } from './ui/input'
-import { toast } from 'sonner'
-import { useTranslation } from '@/hooks/useTranslation'
+import { useState } from "react";
+import { useTheme } from "next-themes";
+import { useUser } from "@clerk/nextjs";
+import { useTranslation } from "@/hooks/useTranslation";
+import APIKeySettings from "./APIKeySettings";
+import LanguageSwitcher from "./LanguageSwitcher";
+import { Button } from "./ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
-function Settings() {
-  const { t } = useTranslation()
-  const { theme, setTheme } = useTheme()
-  const { user } = useUser()
-
-  // Editor settings
-  const [autoSave, setAutoSave] = useState(true)
-  const [fontSize, setFontSize] = useState('16')
-  const [fontFamily, setFontFamily] = useState('default')
-
-  // Notification settings
-  const [emailNotifications, setEmailNotifications] = useState(true)
-  const [collaborationAlerts, setCollaborationAlerts] = useState(true)
-
-  // Privacy settings
-  const [shareEditHistory, setShareEditHistory] = useState(true)
-  const [showOnlineStatus, setShowOnlineStatus] = useState(true)
-
-  const handleSaveSettings = () => {
-    // In a real implementation, these settings would be saved to a database
-    // For now, we'll just show a toast notification
-    toast.success(t("settings.saveSuccess"))
-  }
+export default function Settings() {
+  const { t } = useTranslation();
+  const { theme, setTheme } = useTheme();
+  const { user } = useUser();
+  const [keysOpen, setKeysOpen] = useState(false);
+  const row = "flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-4";
+  const heading = "font-serif text-2xl tracking-tight";
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-50 via-white to-gray-50 dark:from-[#0f0f0f] dark:via-[#1a1a2e] dark:to-[#0f0f0f] p-6 md:p-12 transition-colors duration-300">
-      <div className="container max-w-5xl mx-auto py-12 px-6 animate-fade-in">
-        <div className="mb-14 animate-fade-in">
-          <h1 className="text-5xl md:text-6xl font-bold bg-gradient-to-r from-gray-900 via-gray-800 to-gray-900 dark:from-white dark:via-gray-100 dark:to-white bg-clip-text text-transparent mb-4 tracking-tight leading-tight">{t("settings.title")}</h1>
-        </div>
-
-        <div className="space-y-8">
-          {/* Appearance Settings */}
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-lg p-8 transition-all duration-300 border border-gray-200 dark:border-gray-700">
-            <h2 className="text-2xl font-bold mb-6 text-gray-900 dark:text-white tracking-tight">{t("settings.appearance.title")}</h2>
-            <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="theme-select" className="text-gray-700 dark:text-gray-300 font-medium">{t("settings.appearance.theme")}</Label>
-                <Select value={theme} onValueChange={setTheme}>
-                  <SelectTrigger className="w-[180px] bg-gray-50 dark:bg-[#2a2a2a] border-gray-200 dark:border-gray-600">
-                    <SelectValue placeholder={t("settings.appearance.themePlaceholder")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="light">{t("settings.appearance.themeOptions.light")}</SelectItem>
-                    <SelectItem value="dark">{t("settings.appearance.themeOptions.dark")}</SelectItem>
-                    <SelectItem value="system">{t("settings.appearance.themeOptions.system")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label className="text-gray-700 dark:text-gray-300 font-medium">{t("settings.appearance.language")}</Label>
-                <div className="w-[180px]">
-                  <LanguageSwitcher />
-                </div>
-              </div>
+    <main className="desk-page pb-24">
+      <h1 className="desk-title mb-8">{t("settings.title")}</h1>
+      <div className="max-w-3xl divide-y border-y">
+        <section className="grid gap-4 py-6 sm:grid-cols-[12rem_minmax(0,1fr)]">
+          <h2 className={heading}>{t("settings.appearance.title")}</h2>
+          <div className="divide-y">
+            <div className={row}>
+              <label htmlFor="settings-theme" className="text-sm font-medium">{t("settings.appearance.theme")}</label>
+              <Select value={theme} onValueChange={setTheme}>
+                <SelectTrigger id="settings-theme" className="min-h-11 w-40 bg-card">
+                  <SelectValue placeholder={t("settings.appearance.themePlaceholder")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {(["light", "dark", "system"] as const).map(value =>
+                    <SelectItem key={value} value={value}>{t(`settings.appearance.themeOptions.${value}`)}</SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className={row}>
+              <span className="text-sm font-medium">{t("settings.appearance.language")}</span>
+              <LanguageSwitcher />
             </div>
           </div>
-
-          {/* Editor Settings */}
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-lg p-8 transition-all duration-300 border border-gray-200 dark:border-gray-700">
-            <h2 className="text-2xl font-bold mb-6 text-gray-900 dark:text-white tracking-tight">{t("settings.editor.title")}</h2>
-            <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="autosave-toggle" className="text-gray-700 dark:text-gray-300 font-medium">{t("settings.editor.autoSave")}</Label>
-                <Switch
-                  id="autosave-toggle"
-                  checked={autoSave}
-                  onCheckedChange={setAutoSave}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="font-size" className="text-gray-700 dark:text-gray-300 font-medium">{t("settings.editor.fontSize")}</Label>
-                <Input
-                  id="font-size"
-                  type="number"
-                  value={fontSize}
-                  onChange={(e) => setFontSize(e.target.value)}
-                  className="w-[180px] bg-gray-50 dark:bg-[#2a2a2a] border-gray-200 dark:border-gray-600"
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="font-family" className="text-gray-700 dark:text-gray-300 font-medium">{t("settings.editor.fontFamily")}</Label>
-                <Select value={fontFamily} onValueChange={setFontFamily}>
-                  <SelectTrigger className="w-[180px] bg-gray-50 dark:bg-[#2a2a2a] border-gray-200 dark:border-gray-600">
-                    <SelectValue placeholder={t("settings.editor.fontPlaceholder")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="default">{t("settings.editor.fontOptions.default")}</SelectItem>
-                    <SelectItem value="serif">{t("settings.editor.fontOptions.serif")}</SelectItem>
-                    <SelectItem value="mono">{t("settings.editor.fontOptions.mono")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+        </section>
+        {user && <>
+          <section className="grid gap-4 py-6 sm:grid-cols-[12rem_minmax(0,1fr)]">
+            <h2 className={heading}>{t("apiKeys.title")}</h2>
+            <div className="space-y-3">
+              <p className="text-sm leading-relaxed text-muted-foreground">{t("apiKeys.description")}</p>
+              <Button variant="outline" className="min-h-11" onClick={() => setKeysOpen(true)}>{t("apiKeys.title")}</Button>
             </div>
-          </div>
-
-          {/* Notification Settings */}
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-lg p-8 transition-all duration-300 border border-gray-200 dark:border-gray-700">
-            <h2 className="text-2xl font-bold mb-6 text-gray-900 dark:text-white tracking-tight">{t("settings.notifications.title")}</h2>
-            <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="email-notifications" className="text-gray-700 dark:text-gray-300 font-medium">{t("settings.notifications.email")}</Label>
-                <Switch
-                  id="email-notifications"
-                  checked={emailNotifications}
-                  onCheckedChange={setEmailNotifications}
-                />
+          </section>
+          <section className="grid gap-4 py-6 sm:grid-cols-[12rem_minmax(0,1fr)]">
+            <h2 className={heading}>{t("settings.account.title")}</h2>
+            <dl className="divide-y text-sm">
+              <div className={row}>
+                <dt className="text-muted-foreground">{t("settings.account.email")}</dt>
+                <dd dir="auto" className="break-all">{user.primaryEmailAddress?.emailAddress ?? t("settings.account.notProvided")}</dd>
               </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="collaboration-alerts" className="text-gray-700 dark:text-gray-300 font-medium">{t("settings.notifications.collaboration")}</Label>
-                <Switch
-                  id="collaboration-alerts"
-                  checked={collaborationAlerts}
-                  onCheckedChange={setCollaborationAlerts}
-                />
+              <div className={row}>
+                <dt className="text-muted-foreground">{t("settings.account.name")}</dt>
+                <dd dir="auto" className="break-words">{user.fullName || t("settings.account.notProvided")}</dd>
               </div>
-            </div>
-          </div>
-
-          {/* Privacy Settings */}
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-lg p-8 transition-all duration-300 border border-gray-200 dark:border-gray-700">
-            <h2 className="text-2xl font-bold mb-6 text-gray-900 dark:text-white tracking-tight">{t("settings.privacy.title")}</h2>
-            <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="share-edit-history" className="text-gray-700 dark:text-gray-300 font-medium">{t("settings.privacy.shareHistory")}</Label>
-                <Switch
-                  id="share-edit-history"
-                  checked={shareEditHistory}
-                  onCheckedChange={setShareEditHistory}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="show-online-status" className="text-gray-700 dark:text-gray-300 font-medium">{t("settings.privacy.onlineStatus")}</Label>
-                <Switch
-                  id="show-online-status"
-                  checked={showOnlineStatus}
-                  onCheckedChange={setShowOnlineStatus}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Account Information */}
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-lg p-8 transition-all duration-300 border border-gray-200 dark:border-gray-700">
-            <h2 className="text-2xl font-bold mb-6 text-gray-900 dark:text-white tracking-tight">{t("settings.account.title")}</h2>
-            {user && (
-              <div className="space-y-6">
-                <div>
-                  <Label className="text-sm font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider">{t("settings.account.email")}</Label>
-                  <p className="text-lg text-gray-900 dark:text-gray-100 mt-2 font-medium">{user.emailAddresses[0].toString()}</p>
-                </div>
-                <div>
-                  <Label className="text-sm font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider">{t("settings.account.name")}</Label>
-                  <p className="text-lg text-gray-900 dark:text-gray-100 mt-2 font-medium">{user.fullName || t("settings.account.notProvided")}</p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-14 flex justify-end animate-fade-in">
-          <Button onClick={handleSaveSettings} size="lg" className="hover-scale bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white border-0 shadow-lg">
-            {t("settings.saveButton")}
-          </Button>
-        </div>
+            </dl>
+          </section>
+          {keysOpen && <APIKeySettings open={keysOpen} onOpenChange={setKeysOpen} />}
+        </>}
       </div>
-    </div>
-  )
+    </main>
+  );
 }
-
-export default Settings

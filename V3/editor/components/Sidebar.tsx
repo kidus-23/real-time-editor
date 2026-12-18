@@ -13,10 +13,11 @@ import NewDocumentButton from "./NewDocumentButton";
 
 const pages = [
   ["/", "sidebar.home", Home],
+  ["/doc", "sidebar.myDocuments", FileText],
   ["/graph", "sidebar.graph", Network],
   ["/settings", "sidebar.settings", Settings],
 ] as const;
-const row = "flex min-h-10 items-center gap-3 rounded-md px-3 text-sm hover:bg-stone-200/70 dark:hover:bg-stone-800 aria-[current=page]:bg-amber-100 aria-[current=page]:text-stone-950";
+const row = "flex min-h-11 items-center gap-3 rounded-md px-3 text-start text-sm hover:bg-secondary aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground";
 
 export default function Sidebar() {
   const { drafts, loading, error } = useWorkspace();
@@ -43,8 +44,8 @@ export default function Sidebar() {
   function menu(compact: boolean) {
     return (
       <nav aria-label={t("sidebar.menu")} className="grid gap-1">
-        <button className={row} title={t("sidebar.search")} onClick={openSearch}>
-          <Search size={16} />{!compact && t("sidebar.search")}
+        <button className={row} aria-label={t("sidebar.search")} title={t("sidebar.search")} onClick={openSearch}>
+          <Search size={16} />{!compact && <>{t("sidebar.search")}<kbd className="ms-auto text-xs text-muted-foreground">Ctrl K</kbd></>}
         </button>
         {pages.map(([href, label, Icon]) => (
           <Link key={href} href={href} title={t(label)} className={row} onClick={() => setMobile(false)}
@@ -74,12 +75,12 @@ export default function Sidebar() {
   }
   return (
     <>
-      <div className={`sticky top-[69px] hidden h-[calc(100dvh-69px)] shrink-0 overflow-auto border-e bg-[#f3f1ea] p-3 md:block dark:bg-stone-950 ${collapsed ? "w-16" : "w-60"}`}>
+      <aside className={`sticky top-[69px] hidden h-[calc(100dvh-69px)] shrink-0 overflow-auto border-e bg-card p-3 md:block ${collapsed ? "w-16" : "w-60"}`}>
         <button className={row} aria-label={t("searchDialog.toggle")} aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
           <PanelLeft size={16} />{!collapsed && <span className="font-serif text-xl">Ken</span>}
         </button>
         {menu(collapsed)}
-      </div>
+      </aside>
       <Sheet open={mobile} onOpenChange={setMobile}>
         <SheetTrigger className="fixed start-2 top-3 z-50 p-3 md:hidden" aria-label={t("sidebar.menu")}><Menu size={20} /></SheetTrigger>
         <SheetContent side={locale === "ar" ? "right" : "left"} className="overflow-auto p-5">

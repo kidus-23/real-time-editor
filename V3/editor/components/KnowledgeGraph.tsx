@@ -2,9 +2,11 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
-import { useRouter } from 'next/navigation';
+import Link from "next/link";
+import { FileText, Tag } from "lucide-react";
+import { useTranslation } from "@/hooks/useTranslation";
 import { db } from '@/firebase';
 import { useUser } from '@clerk/nextjs';
 import ForceGraph2D from 'react-force-graph-2d';
@@ -14,7 +16,7 @@ interface GraphNode {
   id: string;
   name: string;
   val: number; // Size of node
-  color?: string;
+  kind: "document" | "tag";
 }
 
 interface GraphLink {
@@ -29,10 +31,12 @@ interface GraphData {
 }
 
 const KnowledgeGraph = memo(function KnowledgeGraph() {
-  const { user } = useUser();
-  const router = useRouter();
+  const { user, isLoaded } = useUser();
+  const { t } = useTranslation();
   const email = user?.primaryEmailAddress?.emailAddress;
   const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({width: 0, height: 0});
   const [graphData, setGraphData] = useState<GraphData>({ nodes: [], links: [] });
@@ -82,7 +86,7 @@ const KnowledgeGraph = memo(function KnowledgeGraph() {
             id: doc.id,
             name: doc.title,
             val: 5, // Document nodes are larger
-            color: '#4f46e5' // Indigo for documents
+            kind: "document"
           });
 
           // Process tags
@@ -97,14 +101,14 @@ const KnowledgeGraph = memo(function KnowledgeGraph() {
 
         // Add tag nodes and create links
         Object.entries(tagMap).forEach(([tag, docIds]) => {
-          const tagId = `tag-${tag}`;
+          const tagId = `tag/${tag}`;
 
           if (docIds.length > 0) {
             nodes.push({
               id: tagId,
               name: tag,
               val: 3, // Tag nodes are smaller
-              color: '#059669'
+              kind: "tag"
             });
 
             // Create links between tags and documents
@@ -139,6 +143,7 @@ const KnowledgeGraph = memo(function KnowledgeGraph() {
         });
 
         setGraphData({ nodes, links: links.concat(Array.from(pairs.values())) });
+        setSelected(null);
       } catch (error) {
         if (cancelled) return;
         setFailed(true);
@@ -150,7 +155,7 @@ const KnowledgeGraph = memo(function KnowledgeGraph() {
 
     fetchDocumentsAndBuildGraph();
     return () => { cancelled = true; };
-  }, [email]);
+  }, [email, retry]);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -169,17 +174,32 @@ const KnowledgeGraph = memo(function KnowledgeGraph() {
     }
   }, [graphData, size]);
 
+  const documents = useMemo(() => graphData.nodes.filter(node => node.kind === "document"), [graphData]);
+  const activeLinks = useMemo(() => {
+    if (!selected) return new Set<GraphLink>();
+    // The canvas replaces link endpoint IDs with node references during layout.
+    const idOf = (endpoint: string | GraphNode) => typeof endpoint === "string" ? endpoint : endpoint.id;
+    return new Set(graphData.links.filter(link => idOf(link.source) === selected || idOf(link.target) === selected));
+  }, [graphData, selected]);
+  const activeNode = graphData.nodes.find(node => node.id === selected);
+
   return (
-    <div ref={container} className="h-[calc(100dvh-70px)] w-full min-w-0 overflow-hidden">
-      {failed ? <p role="alert">Could not load the graph. <button className="underline" onClick={() => window.location.reload()}>Retry</button></p> : loading || !size.width ? (
-        <div className="flex items-center justify-center h-full">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div>
-        </div>
-      ) : graphData.nodes.length === 0 ? (
-        <div className="flex items-center justify-center h-full text-gray-500">
-          <p>No connections found</p>
-        </div>
-      ) : (
+    <main className="desk-page">
+      <h1 className="desk-title">{t("sidebar.graph")}</h1>
+      <p className="mb-6 mt-2 max-w-prose text-sm text-muted-foreground">Explore how your documents connect through tags.</p>
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <span className="inline-flex items-center gap-2"><FileText size={16} /> {t("sidebar.myDocuments")}</span>
+        <span className="inline-flex items-center gap-2"><Tag size={16} className="text-ring" /> Tags</span>
+        {activeNode && <button className="min-h-11 max-w-full break-all rounded bg-accent px-3 text-accent-foreground" onClick={() => setSelected(null)}>
+          Clear selection: {activeNode.name}
+        </button>}
+      </div>
+      <div className="grid overflow-hidden rounded-lg border bg-card lg:grid-cols-[minmax(0,1fr)_15rem]">
+       <div ref={container} className="h-[44dvh] min-h-64 min-w-0 overflow-hidden lg:h-[60dvh]" role="group" aria-label={t("sidebar.graph")}>
+        {failed ? <p className="p-5" role="alert">Could not load the graph. <button className="min-h-11 underline" onClick={() => setRetry(value => value + 1)}>Retry</button></p> :
+          isLoaded && !email ? <p className="p-5">Sign in to see your document graph.</p> :
+          loading || !size.width ? <p role="status" className="p-5 text-muted-foreground">Loading graph…</p> :
+          !documents.length ? <p className="p-5 text-muted-foreground">Create and tag a document to see its connections here.</p> : (
         <ForceGraph2D
           width={size.width}
           height={size.height}
@@ -190,17 +210,16 @@ const KnowledgeGraph = memo(function KnowledgeGraph() {
             label.textContent = node.name;
             return label.innerHTML;
           }}
-          nodeColor="color"
           nodeVal="val"
-          linkWidth={link => Math.sqrt(link.value)}
-          linkColor={() => isDarkMode ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.2)"}
-          backgroundColor={isDarkMode ? "#090e19" : "#ffffff"}
+          linkWidth={link => activeLinks.has(link) ? 2.5 : 1}
+          linkColor={link => activeLinks.has(link) ? (isDarkMode ? "#edbf70" : "#935d15") : isDarkMode ? "#514a3e" : "#c9bdab"}
+          backgroundColor={isDarkMode ? "#25231e" : "#fffdf7"}
           nodeCanvasObject={(node, ctx, globalScale) => {
             const label = node.name as string;
             const fontSize = 14 / globalScale;
             ctx.font = `${fontSize}px Sans-Serif`;
 
-            ctx.fillStyle = node.color as string;
+            ctx.fillStyle = node.kind === "tag" ? (isDarkMode ? "#edbf70" : "#935d15") : (isDarkMode ? "#f4eee1" : "#27251f");
             ctx.beginPath();
             ctx.arc(node.x as number, node.y as number, node.val as number, 0, 2 * Math.PI);
             ctx.fill();
@@ -208,17 +227,31 @@ const KnowledgeGraph = memo(function KnowledgeGraph() {
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillStyle = isDarkMode ? 'white' : 'black';
-            ctx.fillText(label, node.x as number, (node.y as number) + node.val as number + fontSize);
-          }}
-          onNodeClick={(node) => {
-            // Navigate to document if it's a document node
-            if (!node.id.toString().startsWith('tag-')) {
-              router.push(`/doc/${encodeURIComponent(node.id)}`);
+            if (!selected || node.id === selected || globalScale > 1.3) {
+              ctx.fillText(label.length > 36 ? `${label.slice(0, 35)}…` : label, node.x as number, (node.y as number) + node.val as number + fontSize);
             }
           }}
+          onNodeClick={(node) => {
+            setSelected(current => current === node.id ? null : node.id);
+          }}
         />
-      )}
-    </div>
+        )}
+       </div>
+       {documents.length > 0 && <aside className="max-h-64 overflow-auto border-t bg-secondary/40 lg:max-h-[60dvh] lg:border-s lg:border-t-0">
+         <h2 className="border-b px-4 py-3 text-sm font-semibold">{t("sidebar.myDocuments")} ({documents.length})</h2>
+         {activeNode?.kind === "document" && (
+           <Link className="block break-all border-b bg-accent px-4 py-3 text-sm font-semibold text-accent-foreground underline" href={`/doc/${encodeURIComponent(activeNode.id)}`}>
+             {activeNode.name}
+           </Link>
+         )}
+         <ul className="divide-y">
+           {documents.map(node => <li key={node.id}>
+             <Link prefetch={false} href={`/doc/${encodeURIComponent(node.id)}`} dir="auto" className="flex min-h-11 items-center break-all px-4 text-sm hover:bg-muted hover:underline">{node.name}</Link>
+           </li>)}
+         </ul>
+       </aside>}
+      </div>
+    </main>
   );
 })
 
