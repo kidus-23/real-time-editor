@@ -43,7 +43,7 @@
     "docx": "^9.16.2",
     "firebase": "^13.4.0",
     "firebase-admin": "^14.6.0",
-    "framer-motion": "^14.14.0",
+    "framer-motion": "^15.0.2",
     "gsap": "^3.13.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
