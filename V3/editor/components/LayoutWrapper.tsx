@@ -24,13 +24,14 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
 
     return (
         <Workspace email={user?.primaryEmailAddress?.emailAddress} key={user?.id}>
-            {!zenMode && <Header chat={isSignedIn ? <Chatbar /> : undefined} />}
+            {!zenMode && <Header />}
             <div className="flex min-h-[calc(100dvh-69px)]">
                 {!zenMode && <Sidebar />}
                 <div className="min-w-0 flex-1 bg-background">
                     {children}
                 </div>
             </div>
+            {!zenMode && isSignedIn && <Chatbar />}
         </Workspace>
     )
 }

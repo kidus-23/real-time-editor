@@ -5,12 +5,12 @@ import Breadcrumbs from "./Breadcrumbs";
 import { useTheme } from "next-themes";
 import { Button } from "./ui/button";
 import { MoonIcon, SunIcon } from "lucide-react";
-import { useEffect, useState, Suspense, type ReactNode } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { useTranslation } from "@/hooks/useTranslation";
 import { NotificationInbox } from "./NotificationInbox";
 import KenMark from "./KenMark";
 
-function Header({ chat }: { chat?: ReactNode }) {
+function Header() {
     const { resolvedTheme, setTheme } = useTheme();
     const dark = resolvedTheme === "dark";
     const [mounted, setMounted] = useState(false);
@@ -21,14 +21,13 @@ function Header({ chat }: { chat?: ReactNode }) {
     }, []);
 
     return (
-        <header className="sticky top-0 z-40 flex h-[69px] items-center gap-2 border-b bg-card pe-2 ps-14 md:gap-0 md:ps-0 md:pe-4">
-            <div className="flex shrink-0 items-center max-[359px]:[&_a>span:last-child]:hidden md:w-64 md:self-stretch md:border-e md:px-5">
+        <header className="sticky top-0 z-40 flex h-[69px] items-start gap-2 border-b bg-card pe-2 ps-14 md:items-center md:gap-0 md:ps-0 md:pe-4">
+            <div className="flex shrink-0 items-center md:w-64 md:self-stretch md:border-e md:px-5">
                 <KenMark />
             </div>
-            <div className="hidden min-w-0 flex-1 px-5 md:block"><Breadcrumbs /></div>
+            <div className="absolute inset-x-3 bottom-1 flex min-w-0 justify-center [&>nav]:min-w-0 md:inset-x-1/4 md:bottom-auto"><Breadcrumbs /></div>
 
             <div className="ms-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
-                {chat}
                 {mounted && (
                     <Button
                         variant="ghost"

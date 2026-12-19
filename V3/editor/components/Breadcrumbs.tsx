@@ -15,7 +15,7 @@ export default function Breadcrumbs() {
   const labels = new Map([["", "home"], ["graph", "graph"], ["settings", "settings"], ["doc", "document"]]);
   return (
     <Breadcrumb>
-      <BreadcrumbList className="flex-nowrap overflow-hidden">
+      <BreadcrumbList className="flex-nowrap gap-1 overflow-hidden text-xs sm:gap-2 sm:text-sm">
         {parts.map((part, i) => {
           const href = parts.slice(0, i + 1).join("/") || "/";
           const label = parts[i - 1] === "doc"
@@ -24,10 +24,10 @@ export default function Breadcrumbs() {
           const last = i === parts.length - 1;
           return (
             <Fragment key={href}>
-              {i > 0 && <BreadcrumbSeparator className="hidden sm:block rtl:rotate-180" />}
-              <BreadcrumbItem className={`min-w-0 ${last ? "" : "hidden sm:inline-flex"}`}>
+              {i > 0 && <BreadcrumbSeparator className="shrink-0 rtl:rotate-180" />}
+              <BreadcrumbItem className={`min-w-0 ${last ? "" : "shrink-0"}`}>
                 {last ? <BreadcrumbPage className="truncate font-medium">{label}</BreadcrumbPage> :
-                  <Link className="max-w-48 truncate hover:underline" href={href}>{label}</Link>}
+                  <Link className="max-w-20 truncate hover:underline sm:max-w-48" href={href}>{label}</Link>}
               </BreadcrumbItem>
             </Fragment>
           );

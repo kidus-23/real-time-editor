@@ -90,7 +90,7 @@ export default function Sidebar() {
         {menu(collapsed)}
       </aside>
       <Sheet open={mobile} onOpenChange={setMobile}>
-        <SheetTrigger className="fixed start-2 top-3 z-50 grid size-11 place-items-center rounded-md hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring md:hidden" aria-label={t("sidebar.menu")}><Menu size={20} /></SheetTrigger>
+        <SheetTrigger className="fixed start-2 top-0 z-50 grid size-11 place-items-center rounded-md hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring md:hidden" aria-label={t("sidebar.menu")}><Menu size={20} /></SheetTrigger>
         <SheetContent side={locale === "ar" ? "right" : "left"} className="w-[min(100%,20rem)] gap-2 bg-card px-2 pt-4">
           <SheetTitle className="min-h-11 ps-3 pe-12 pt-2">{t("sidebar.menu")}</SheetTitle>{menu(false)}
         </SheetContent>

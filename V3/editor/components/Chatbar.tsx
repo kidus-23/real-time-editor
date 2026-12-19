@@ -422,10 +422,9 @@ function Chatbar({ className = "" }: { className?: string }) {
          <Button
           aria-label={t("chatbar.title")}
           variant="outline"
-          className={cn("relative w-11 px-0 lg:w-auto lg:px-3", className)}
+          className={cn("fixed bottom-5 end-4 z-40 size-12 rounded-full border bg-card p-0 shadow-md hover:bg-accent sm:bottom-12 sm:end-6", className)}
         >
           <MessagesSquare className="h-5 w-5" />
-          <span className="hidden lg:inline">{t("chatbar.title")}</span>
           {unreadCount > 0 && (
             <Badge
               variant="destructive"

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRoom, useSelf } from "@liveblocks/react/suspense";
-import { useState, useEffect, useCallback, memo } from "react";
+import { useState, useEffect, useCallback, useMemo, memo } from "react";
 import * as Y from "yjs";
 import { LiveblocksYjsProvider } from "@liveblocks/yjs";
 import { withCollaboration, type CollaborationOptions } from "@blocknote/core/yjs";
@@ -14,6 +14,8 @@ import {
   BlockNoteEditor,
   BlockNoteSchema,
   defaultBlockSpecs,
+  filterSuggestionItems,
+  insertOrUpdateBlockForSlashMenu,
   PartialBlock,
 } from "@blocknote/core";
 import TranslateDocument from "./TranslateDocument";
@@ -26,7 +28,7 @@ import { useLinkPreviewDetection } from "./embed/useLinkPreviewDetection";
 import { VideoEmbed } from "./embed/VideoEmbed";
 import { ImageEmbed } from "./embed/ImageEmbed";
 import { MermaidEmbed } from "./embed/MermaidEmbed";
-import { MessageSquare, BrainCircuit } from "lucide-react";
+import { MessageSquare, BrainCircuit, ChevronDown, ImageIcon, Link2, Video, Wand2 } from "lucide-react";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import { toast } from "sonner";
 import {
@@ -71,6 +73,12 @@ const insertMermaid = (editor: BlockNoteEditor) => ({
   group: "Diagrams",
   icon: <BrainCircuit size={18} />,
 });
+
+const embedCommands = [
+  { type: "linkPreview", title: "Link preview", aliases: ["url", "bookmark", "link card"], icon: Link2 },
+  { type: "videoEmbed", title: "Video embed", aliases: ["youtube", "vimeo", "embed"], icon: Video },
+  { type: "imageEmbed", title: "Image embed", aliases: ["photo", "picture", "image URL"], icon: ImageIcon },
+] as const;
 
 const BlockNote = memo(function BlockNote({
   doc,
@@ -133,18 +141,14 @@ const BlockNote = memo(function BlockNote({
       if (e.defaultPrevented || e.isComposing || !editor.isFocused()) return;
       if (e.ctrlKey && e.shiftKey && e.key === "C") {
         e.preventDefault();
-        const composerDialog = document.querySelector(
-          'button:has(svg[data-lucide="pencil"])'
-        ) as HTMLButtonElement;
+        const composerDialog = document.querySelector<HTMLButtonElement>('#editor-writing-tools [data-writing-action="compose"]');
         if (composerDialog) {
           composerDialog.click();
         }
       }
       if (e.ctrlKey && e.shiftKey && e.key === "Q") {
         e.preventDefault();
-        const questionDialog = document.querySelector(
-          'button:has(svg[data-lucide="help-circle"])'
-        ) as HTMLButtonElement;
+        const questionDialog = document.querySelector<HTMLButtonElement>('#editor-writing-tools [data-writing-action="questions"]');
         if (questionDialog) {
           questionDialog.click();
         }
@@ -184,6 +188,19 @@ const BlockNote = memo(function BlockNote({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [editor]);
 
+
+  const commands = useMemo(() => [
+    ...getDefaultReactSlashMenuItems(editor),
+    ...embedCommands.filter(({ type }) => Object.hasOwn(editor.schema.blockSchema, type)).map(({ type, title, aliases, icon: Icon }) => ({
+      title,
+      aliases: [...aliases],
+      group: "Embeds",
+      icon: <Icon size={17} />,
+      // The editor carries these runtime schema extensions alongside the default blocks.
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type } as unknown as PartialBlock),
+    })),
+    insertMermaid(editor),
+  ], [editor]);
 
   return (
     <div className={`relative mx-auto ${darkMode ? "dark" : ""}`}>
@@ -251,18 +268,7 @@ const BlockNote = memo(function BlockNote({
         />
         <SuggestionMenuController
           triggerCharacter={"/"}
-          getItems={async (query) =>
-            [
-              ...getDefaultReactSlashMenuItems(editor),
-              insertMermaid(editor),
-            ].filter(
-              (item) =>
-                item.title.toLowerCase().includes(query.toLowerCase()) ||
-                item.aliases?.some((alias) =>
-                  alias.toLowerCase().includes(query.toLowerCase())
-                )
-            )
-          }
+          getItems={async query => filterSuggestionItems(commands, query.trim())}
         />
       </BlockNoteView>
     </div>
@@ -292,6 +298,9 @@ function Editor({
   const [recovery, setRecovery] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [initialText] = useState(savedText);
+  const [toolsPinned, setToolsPinned] = useState(false);
+  const [toolsHovered, setToolsHovered] = useState(false);
+  const toolsOpen = toolsPinned || toolsHovered;
 
   useEffect(() => {
     if (!room) {
@@ -516,17 +525,33 @@ function Editor({
 
   return (
     <div className="relative">
-      <details className="mx-4 mb-4 rounded-lg border bg-background px-3 sm:mx-7">
-        <summary className="min-h-11 cursor-pointer rounded-md py-3 text-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+      <div className="relative z-20 mx-4 mb-3 flex min-h-11 justify-center sm:mx-7"
+        onPointerEnter={event => { if (event.pointerType === "mouse") setToolsHovered(true); }}
+        onPointerLeave={() => setToolsHovered(false)}
+        onKeyDown={event => {
+          if (event.key === "Escape" && toolsOpen && !event.defaultPrevented) {
+            setToolsPinned(false);
+            setToolsHovered(false);
+            event.currentTarget.querySelector("button")?.focus();
+          }
+        }}>
+        <button type="button" aria-expanded={toolsOpen} aria-controls="editor-writing-tools"
+          className="flex min-h-11 items-center gap-2 rounded-full border bg-card px-4 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          onClick={() => { setToolsPinned(!toolsPinned); setToolsHovered(false); }}>
+          <Wand2 size={16} aria-hidden="true" />
           AI writing tools
-        </summary>
-        <div className="flex flex-wrap gap-2 pb-3">
-          <TranslateDocument doc={doc} editor={editor} />
-          <Summarize editor={editor} />
-          <Composer editor={editor} />
-          <QuestionGenerator editor={editor} />
+          <ChevronDown size={15} aria-hidden="true" className={toolsOpen ? "rotate-180" : ""} />
+        </button>
+        <div id="editor-writing-tools" hidden={!toolsOpen}
+          className="absolute inset-x-0 top-full pt-1">
+          <div className="mx-auto flex w-fit max-w-full flex-wrap justify-center gap-2 rounded-xl border bg-popover p-2 shadow-lg">
+            <TranslateDocument doc={doc} editor={editor} />
+            <Summarize editor={editor} />
+            <Composer editor={editor} />
+            <QuestionGenerator editor={editor} />
+          </div>
         </div>
-      </details>
+      </div>
 
       {/* Editor with top margin to create space */}
       <div className="mt-12">

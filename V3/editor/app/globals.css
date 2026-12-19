@@ -290,8 +290,8 @@
 
 /* Keep the editor's command list independent from app select menus. */
 .bn-suggestion-menu {
-  width: min(21rem, calc(100vw - 1.5rem));
-  max-height: min(22rem, 44dvh);
+  width: min(25rem, calc(100vw - 1.5rem));
+  max-height: min(30rem, 58dvh);
   overflow: auto;
   overscroll-behavior: contain;
   background: var(--popover) !important;
