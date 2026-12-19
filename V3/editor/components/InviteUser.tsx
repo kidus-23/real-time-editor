@@ -39,10 +39,10 @@ function InviteUser({roomId, isOpen, setIsOpen}: {
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent onClick={e => e.stopPropagation()} className="bg-white dark:bg-[#0f0f0f] border border-gray-200 dark:border-gray-800 rounded-lg">
+            <DialogContent onClick={e => e.stopPropagation()} className="rounded-lg bg-card">
                 <DialogHeader>
                     <DialogTitle className="text-2xl font-bold tracking-tight">{t("inviteUser.title")}</DialogTitle>
-                    <DialogDescription className="text-base text-gray-600 dark:text-gray-400">
+                    <DialogDescription className="text-base text-muted-foreground">
                         {t("inviteUser.description")}
                     </DialogDescription>
                 </DialogHeader>

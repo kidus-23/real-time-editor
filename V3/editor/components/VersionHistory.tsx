@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { collection, doc, onSnapshot, orderBy, query, type Timestamp } from "firebase/firestore";
 import type { BlockNoteEditor } from "@blocknote/core";
 import { useCreateBlockNote } from "@blocknote/react";
+import { useTheme } from "next-themes";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { diffLines } from "diff";
 import { toast } from "sonner";
@@ -31,6 +32,7 @@ interface VersionHistoryProps {
 
 function Preview({ version, editor }: { version: Version; editor?: BlockNoteEditor | null }) {
   const preview = useCreateBlockNote({ schema: editor?.schema });
+  const { resolvedTheme } = useTheme();
   const [ready, setReady] = useState(false);
   useEffect(() => {
     try {
@@ -41,7 +43,7 @@ function Preview({ version, editor }: { version: Version; editor?: BlockNoteEdit
       setReady(false);
     }
   }, [preview, version]);
-  return ready ? <BlockNoteView editable={false} editor={preview} /> :
+  return ready ? <BlockNoteView editable={false} editor={preview} theme={resolvedTheme === "dark" ? "dark" : "light"} /> :
     <p className="whitespace-pre-wrap">{version.content || "No text preview available."}</p>;
 }
 
