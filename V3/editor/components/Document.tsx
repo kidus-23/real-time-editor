@@ -58,6 +58,7 @@ import { toast } from "sonner";
 import { useUser } from "@clerk/nextjs";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
@@ -453,6 +454,7 @@ function Document({
                   onClick={() => undoManager?.undo()}
                   disabled={!canUndo}
                   title="Undo (Ctrl+Z)"
+                  aria-label="Undo"
                   className="size-11"
                 >
                   <Undo className="h-4 w-4" />
@@ -463,6 +465,7 @@ function Document({
                   onClick={() => undoManager?.redo()}
                   disabled={!canRedo}
                   title="Redo (Ctrl+Y)"
+                  aria-label="Redo"
                   className="size-11"
                 >
                   <Redo className="h-4 w-4" />
@@ -497,6 +500,7 @@ function Document({
                   <TooltipTrigger asChild>
                     <Button
                       onClick={() => setZenMode(!zenMode)}
+                      aria-label={zenMode ? t("zenMode.exit") : t("zenMode.enter")}
                       variant="ghost"
                       size="icon"
                       className="size-11"
@@ -575,30 +579,14 @@ function Document({
                     </div>
                   </DropdownMenuItem>
                   {/* Full Width Toggle */}
-                  <DropdownMenuItem onSelect={toggleFullWidth}>
-                    <div className="flex items-center justify-between w-full">
-                      <div className="flex items-center gap-2">
-                        <Expand className="h-4 w-4" />
-                        <span>Full Width</span>
-                      </div>
-                      <div className={`w-9 h-5 rounded-full transition-colors ${fullWidth ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'} relative`}>
-                        <div className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${fullWidth ? 'translate-x-4' : 'translate-x-0'}`} />
-                      </div>
-                    </div>
-                  </DropdownMenuItem>
+                  <DropdownMenuCheckboxItem checked={fullWidth} onCheckedChange={toggleFullWidth}>
+                    <Expand className="size-4" /> Full Width
+                  </DropdownMenuCheckboxItem>
 
                   {/* Table of Contents Toggle */}
-                  <DropdownMenuItem onSelect={toggleToc}>
-                    <div className="flex items-center justify-between w-full">
-                      <div className="flex items-center gap-2">
-                        <List className="h-4 w-4" />
-                        <span>Table of Contents</span>
-                      </div>
-                      <div className={`w-9 h-5 rounded-full transition-colors ${isTocOpen ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'} relative`}>
-                        <div className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${isTocOpen ? 'translate-x-4' : 'translate-x-0'}`} />
-                      </div>
-                    </div>
-                  </DropdownMenuItem>
+                  <DropdownMenuCheckboxItem checked={isTocOpen} onCheckedChange={toggleToc} disabled={!blockEditor}>
+                    <List className="size-4" /> Table of Contents
+                  </DropdownMenuCheckboxItem>
 
                   <DropdownMenuItem onSelect={() => setTagsOpen(true)}>
                     <Tags className="size-4" /> Document Tags

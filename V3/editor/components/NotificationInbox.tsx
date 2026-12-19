@@ -98,25 +98,25 @@ export function NotificationInbox() {
     return (
         <Sheet>
             <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="relative hover-scale rounded-full">
+                <Button variant="ghost" size="icon" aria-label={t("notifications.title")} className="relative">
                     <Bell className="h-5 w-5" />
                     {unreadCount > 0 && (
                         <Badge
                             variant="destructive"
-                            className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs rounded-full animate-pulse"
+                            className="absolute -end-1 -top-1 min-w-5 justify-center px-1 text-xs"
                         >
                             {unreadCount}
                         </Badge>
                     )}
                 </Button>
             </SheetTrigger>
-            <SheetContent className="bg-white dark:bg-[#0f0f0f] border-l border-gray-200 dark:border-gray-800 w-full sm:max-w-md">
+             <SheetContent className="w-full bg-card sm:max-w-md">
                 <SheetHeader>
                     <SheetTitle className="text-2xl font-bold tracking-tight">{t("notifications.title")}</SheetTitle>
                 </SheetHeader>
-                <div className="mt-8 space-y-4">
+                <div className="min-h-0 space-y-4 overflow-y-auto px-4 pb-4">
                     {inboxNotifications.length === 0 ? (
-                        <div className="bg-gray-50 dark:bg-[#1a1a1a] rounded-lg p-8 text-center">
+                        <div className="rounded-lg bg-secondary p-8 text-center">
                             <p className="text-base text-gray-600 dark:text-gray-400 font-medium">
                                 {t("notifications.noNotifications")}
                             </p>
@@ -137,7 +137,7 @@ export function NotificationInbox() {
                                 return (
                                     <div
                                         key={notification.id}
-                                        className={`bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-gray-700 rounded-lg p-5 transition-all duration-300 ${isRead ? "opacity-60" : ""}`}
+                                        className={`rounded-lg border p-5 ${isRead ? "bg-secondary/60" : "bg-background"}`}
                                     >
                                         <div className="space-y-4">
                                             <div>

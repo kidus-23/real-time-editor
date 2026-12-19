@@ -417,11 +417,13 @@ function Chatbar({ className = "" }: { className?: string }) {
   return (
     <>
       <div
-        className={`fixed bottom-6 right-6 z-50 transition-all duration-300 ${className}`}
+        className={`fixed bottom-4 end-4 z-50 sm:bottom-6 sm:end-6 ${className}`}
       >
         <Button
+          aria-label={t("chatbar.title")}
+          size="icon"
           onClick={() => setIsOpen(true)}
-          className="relative h-12 w-12 rounded-full bg-primary shadow-lg hover:shadow-primary/25 transition-all duration-300"
+          className="relative size-12 rounded-full shadow-md"
         >
           <MessagesSquare className="h-5 w-5" />
           {unreadCount > 0 && (
@@ -438,7 +440,8 @@ function Chatbar({ className = "" }: { className?: string }) {
       <Sheet open={isOpen} onOpenChange={setIsOpen}>
         <SheetContent
           side="right"
-          className="w-[400px] sm:w-[540px] p-0 flex flex-col h-full bg-white dark:bg-[#0f0f0f] border-l border-gray-200 dark:border-gray-800"
+          showCloseButton={false}
+          className="h-full w-full gap-0 bg-card p-0 sm:max-w-[540px]"
         >
           <Tabs
             defaultValue="chat"
@@ -448,7 +451,7 @@ function Chatbar({ className = "" }: { className?: string }) {
             }
           >
             {/* Fixed Header */}
-            <div className="shrink-0 border-b border-gray-200 dark:border-gray-700 sticky top-0 z-10 bg-white dark:bg-[#0f0f0f]">
+            <div className="sticky top-0 z-10 shrink-0 border-b bg-card">
               <div className="px-4 py-2 flex items-center justify-between">
                 <SheetTitle className="flex items-center gap-2 text-sm">
                   <Bot className="h-4 w-4" />
@@ -458,20 +461,20 @@ function Chatbar({ className = "" }: { className?: string }) {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8"
-                    onClick={() => setShowAPIKeySettings(true)}
-                    title="API Key Settings"
+                     onClick={() => setShowAPIKeySettings(true)}
+                     title="API Key Settings"
+                     aria-label={t("apiKeys.title")}
                   >
                     <Settings className="h-4 w-4" />
                   </Button>
                   <SheetClose asChild>
-                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                     <Button variant="ghost" size="icon" aria-label="Close chat">
                       <X className="h-4 w-4" />
                     </Button>
                   </SheetClose>
                 </div>
               </div>
-              <TabsList className="w-full justify-start rounded-none border-0 bg-transparent p-0 bg-white dark:bg-[#0f0f0f]">
+              <TabsList className="w-full justify-start rounded-none border-0 bg-card p-0">
                 <TabsTrigger
                   value="chat"
                   className="flex-1 rounded-none border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent hover:bg-gray-100/50 dark:hover:bg-gray-800/30 transition-colors"
@@ -626,7 +629,7 @@ function Chatbar({ className = "" }: { className?: string }) {
               </div>
 
               {/* Fixed Footer */}
-              <div className="shrink-0 border-t border-gray-200 dark:border-gray-700 p-4 space-y-4 bg-white dark:bg-[#0f0f0f] z-10">
+              <div className="z-10 shrink-0 space-y-4 border-t bg-card p-4">
                 {isDocumentPage && (
                   <div className="flex items-center space-x-2">
                     <Switch
@@ -653,7 +656,7 @@ function Chatbar({ className = "" }: { className?: string }) {
                       : t("chatbar.placeholders.chat")
                   }
                   disabled={isLoading}
-                  className="min-h-[80px] max-h-[160px] resize-none bg-white dark:bg-[#0f0f0f] border border-gray-200 dark:border-gray-700 rounded-lg focus:border-primary/50 transition-all"
+                  className="min-h-[80px] max-h-[160px] resize-none bg-background"
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
@@ -664,7 +667,7 @@ function Chatbar({ className = "" }: { className?: string }) {
 
                 <div className="flex items-center justify-between">
                   <Select value={activeModel} onValueChange={setActiveModel}>
-                    <SelectTrigger className="w-[200px] h-8 text-xs bg-white dark:bg-[#0f0f0f] border border-gray-200 dark:border-gray-700 rounded-lg">
+                    <SelectTrigger className="min-h-11 w-full max-w-[200px] bg-background text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -781,7 +784,7 @@ function Chatbar({ className = "" }: { className?: string }) {
                 </div>
 
                 {/* Fixed Footer for Team Chat */}
-                <div className="shrink-0 border-t border-gray-200 dark:border-gray-700 p-4 bg-white dark:bg-[#0f0f0f] z-10">
+                <div className="z-10 shrink-0 border-t bg-card p-4">
                   <form
                     onSubmit={handleTeamChatSubmit}
                     className="flex items-center gap-2"
@@ -790,7 +793,7 @@ function Chatbar({ className = "" }: { className?: string }) {
                       value={teamChatInput}
                       onChange={(e) => setTeamChatInput(e.target.value)}
                       placeholder={t("chatbar.placeholders.teamChat")}
-                      className="min-h-[60px] max-h-[120px] resize-none bg-white dark:bg-[#0f0f0f] border border-gray-200 dark:border-gray-700 rounded-lg focus:border-primary/50 transition-all"
+                      className="min-h-[60px] max-h-[120px] resize-none bg-background"
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && !e.shiftKey) {
                           e.preventDefault();

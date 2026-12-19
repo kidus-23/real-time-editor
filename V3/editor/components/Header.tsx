@@ -11,7 +11,8 @@ import { NotificationInbox } from "./NotificationInbox";
 import Image from "next/image";
 
 function Header({ className = '' }: { className?: string }) {
-    const { theme, setTheme } = useTheme();
+    const { resolvedTheme, setTheme } = useTheme();
+    const dark = resolvedTheme === "dark";
     const [mounted, setMounted] = useState(false);
     const { t } = useTranslation();
 
@@ -22,7 +23,7 @@ function Header({ className = '' }: { className?: string }) {
     return (
         <header className={`sticky top-0 z-40 flex h-[69px] items-center justify-between gap-2 border-b bg-card px-3 sm:px-6 ${className}`}>
             <div className="hidden h-9 md:block">
-                {mounted && theme === 'dark' ? (
+                {mounted && dark ? (
                     <Image 
                         src="/kenlogodark.png" 
                         alt="Ken Logo" 
@@ -55,11 +56,11 @@ function Header({ className = '' }: { className?: string }) {
                     <Button
                         variant="ghost"
                         className="size-11 rounded-md p-0 text-foreground hover:bg-secondary"
-                        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                        title={theme === 'dark' ? t("header.theme.light") : t("header.theme.dark")}
-                        aria-label={theme === 'dark' ? t("header.theme.light") : t("header.theme.dark")}
+                         onClick={() => setTheme(dark ? "light" : "dark")}
+                         title={t(dark ? "header.theme.light" : "header.theme.dark")}
+                         aria-label={t(dark ? "header.theme.light" : "header.theme.dark")}
                     >
-                        {theme === 'dark' ? <SunIcon size={17} /> : <MoonIcon size={17} />}
+                        {dark ? <SunIcon size={17} /> : <MoonIcon size={17} />}
                     </Button>
                 )}
 
