@@ -2,7 +2,7 @@
 
 import { SignInButton } from "@clerk/nextjs";
 import { ArrowUpRight, Download, FileText, MessageSquare, RotateCcw } from "lucide-react";
-import Link from "next/link";
+import KenMark from "./KenMark";
 import { useRef, useState } from "react";
 
 const opening = "The first boat leaves before sunrise.";
@@ -28,7 +28,7 @@ function Manuscript() {
   }
 
   return (
-    <section id="demo" aria-label="Try the editor" className="min-w-0 rounded-xl border bg-card shadow-[0_20px_48px_-32px_#49351855]">
+    <section id="demo" aria-label="Try the editor" className="min-w-0 overflow-hidden rounded-2xl border border-input/65 bg-card shadow-[0_28px_70px_-40px_#49351880]">
       <div className="flex items-center gap-1 border-b px-3 py-1 text-sm sm:px-4">
         <FileText className="ms-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="me-auto ps-2 font-medium">Sample draft</span>
@@ -37,13 +37,13 @@ function Manuscript() {
           className={`${action} px-3 hover:bg-secondary disabled:opacity-40`}><RotateCcw size={16} /></button>
         <button onClick={download} disabled={!text} className={`${action} px-3 hover:bg-secondary disabled:opacity-40`}><Download size={16} /> Save .txt</button>
       </div>
-      <div className="px-5 pt-7 sm:px-8 sm:pt-9">
-        <h2 className="mb-4 font-serif text-3xl tracking-tight sm:text-4xl">Across Lake Tana</h2>
+      <div className="px-5 pt-8 sm:px-10 sm:pt-12">
+        <h2 className="mb-5 font-serif text-4xl tracking-tight sm:text-5xl">Across Lake Tana</h2>
         <textarea id="sample-draft" aria-label="Edit the sample draft" ref={field} value={text}
           onChange={e => setText(e.target.value)}
-          className="min-h-36 w-full resize-y rounded-sm bg-transparent font-serif text-lg leading-relaxed caret-ring focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring" />
+          className="min-h-40 w-full resize-y rounded-sm bg-transparent font-serif text-lg leading-relaxed caret-ring focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:min-h-52 sm:text-xl" />
       </div>
-      <div className="mx-5 mb-6 mt-2 rounded-md border bg-secondary p-3 sm:mx-8">
+      <div className="mx-5 mb-6 mt-2 rounded-lg border bg-secondary p-4 sm:mx-10 sm:mb-9">
         <div className="flex items-center gap-2 text-xs font-semibold"><MessageSquare className="size-4" aria-hidden="true" /> Sample comment</div>
         <p className="mt-2 text-sm">Can we make this opening more specific?</p>
         {openingAt >= 0 && (
@@ -66,16 +66,16 @@ function Manuscript() {
 export default function LandingPage() {
   return (
     <div lang="en" dir="ltr" className="bg-background px-5 text-foreground sm:px-10 [&_button]:cursor-pointer [&_button:disabled]:cursor-default">
-      <header className="mx-auto flex max-w-[1240px] items-center gap-4 border-b py-4 sm:gap-6">
-        <Link href="/" className="me-auto font-serif text-4xl font-bold tracking-tight">Ken<span className="text-ring">.</span></Link>
+      <header className="mx-auto flex max-w-[1440px] items-center gap-2 border-b py-4 sm:gap-6">
+        <div className="me-auto"><KenMark /></div>
         <div className="hidden sm:block"><a className={`${action} px-2 hover:underline`} href="#review">Features</a></div>
         <a className={`${action} px-2 hover:underline`} href="/Documentation.pdf">Docs</a>
         <SignInButton mode="modal"><button className={`${action} border hover:bg-secondary`}>Sign in</button></SignInButton>
       </header>
-      <main className="mx-auto max-w-[1240px]">
-        <section data-enter className="grid items-center gap-9 py-12 lg:min-h-[calc(100svh-77px)] lg:grid-cols-[.9fr_1.1fr] lg:gap-[6vw] lg:py-14">
+      <main className="mx-auto max-w-[1440px]">
+        <section data-enter className="grid items-center gap-8 pb-12 pt-9 sm:gap-12 sm:py-14 lg:min-h-[calc(100svh-77px)] lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)] lg:gap-12 xl:gap-20">
           <div>
-            <h1 className="max-w-[11ch] font-serif text-[clamp(2.9rem,6.7vw,6rem)] leading-[1.02] tracking-[-0.04em]">
+            <h1 className="max-w-[11ch] font-serif text-[clamp(3.1rem,7.8vw,6rem)] leading-[1.02] tracking-[-0.04em]">
               Write on the <em className="decoration-ring underline decoration-[.055em] underline-offset-[.12em]">same page.</em>
             </h1>
             <p className="mt-6 max-w-[38ch] text-lg leading-relaxed text-muted-foreground">A shared editor for teams. Write together in real time, leave comments beside the draft, and return to any saved version.</p>
@@ -89,12 +89,12 @@ export default function LandingPage() {
           </div>
           <Manuscript />
         </section>
-        <section id="review" className="grid items-center gap-7 border-t py-14 lg:min-h-svh lg:grid-cols-2 lg:gap-[8vw]">
+        <section id="review" className="grid items-center gap-7 border-t py-14 lg:min-h-[72svh] lg:grid-cols-2 lg:gap-[8vw]">
           <div>
             <h2 className="desk-title">A revision you can read</h2>
             <p className="mt-4 max-w-[42ch] leading-relaxed text-muted-foreground">Open version history to see what changed. Preview a checkpoint before restoring it; Ken takes a snapshot of the current draft first.</p>
           </div>
-          <div className="rounded-xl border bg-card px-5 py-6 sm:p-9">
+          <div className="rounded-xl border bg-card px-5 py-6 sm:p-12">
             <p className="border-b pb-4 text-sm font-medium">Across Lake Tana · Changes</p>
             <div className="mt-6 grid gap-3 font-serif text-lg sm:text-2xl">
               <del className="rounded-sm bg-red-500/10 px-3 py-2">The first boat leaves before sunrise.</del>
@@ -102,7 +102,7 @@ export default function LandingPage() {
             </div>
           </div>
         </section>
-        <section className="grid items-center gap-7 border-t py-14 lg:min-h-svh lg:grid-cols-2 lg:gap-[8vw]">
+        <section className="grid items-center gap-7 border-t py-14 lg:min-h-[72svh] lg:grid-cols-2 lg:gap-[8vw]">
           <div>
             <h2 className="desk-title">Follow an idea across drafts</h2>
             <p className="mt-4 max-w-[42ch] leading-relaxed text-muted-foreground">Tag related notes and find their connections in the knowledge graph. When a draft gets long, use the AI tools to summarize it, translate a passage, or generate questions.</p>

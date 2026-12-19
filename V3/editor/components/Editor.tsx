@@ -130,6 +130,7 @@ const BlockNote = memo(function BlockNote({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || !editor.isFocused()) return;
       if (e.ctrlKey && e.shiftKey && e.key === "C") {
         e.preventDefault();
         const composerDialog = document.querySelector(
@@ -177,27 +178,6 @@ const BlockNote = memo(function BlockNote({
         }
       }
 
-      const menuOpen = document.querySelector(
-        ".bn-suggestion-menu, [data-suggestion-menu], .bn-menu"
-      );
-      if (menuOpen && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-        const targetInMenu = menuOpen.contains(e.target as Node);
-        const menuHasFocus = menuOpen.querySelector(
-          '[data-selected="true"], [aria-selected="true"], .selected'
-        );
-        if (targetInMenu || menuHasFocus) {
-          const handleScroll = (scrollEvent: Event) => {
-            scrollEvent.preventDefault();
-          };
-          document.addEventListener("scroll", handleScroll, {
-            passive: false,
-            once: true,
-          });
-          setTimeout(() => {
-            document.removeEventListener("scroll", handleScroll);
-          }, 100);
-        }
-      }
     };
 
     document.addEventListener("keydown", handleKeyDown);
@@ -212,6 +192,7 @@ const BlockNote = memo(function BlockNote({
         editor={editor}
         theme={darkMode ? "dark" : "light"}
         formattingToolbar={false}
+        slashMenu={false}
       >
         <FormattingToolbarController
           formattingToolbar={() => (
@@ -251,7 +232,8 @@ const BlockNote = memo(function BlockNote({
               <UnnestBlockButton key="unnestBlockButton" />
               <CreateLinkButton key="createLinkButton" />
               <button
-                className="bn-button bn-toolbar-button"
+                 type="button"
+                 className="bn-button bn-toolbar-button grid size-9 place-items-center rounded-md text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
                 data-test="comment-button"
                 aria-label="Add Comment"
                 onClick={() => {
@@ -259,22 +241,6 @@ const BlockNote = memo(function BlockNote({
                   if (selectedText && onCommentClick) {
                     onCommentClick(selectedText);
                   }
-                }}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: "4px",
-                  minWidth: "28px",
-                  minHeight: "28px",
-                  borderRadius: "6px",
-                  transition: "background-color 0.2s ease",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = "rgba(0, 0, 0, 0.05)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
                 }}
                 key="commentButton"
               >
@@ -550,40 +516,17 @@ function Editor({
 
   return (
     <div className="relative">
-      {/* Dedicated hover area above the editor */}
-      <div className="group relative h-16 -mb-8 cursor-pointer">
-        {/* Invisible hover trigger - full height */}
-        <div className="absolute inset-0" />
-
-        {/* Small arrow indicator */}
-        <div className="absolute inset-0 flex items-center justify-center">
-          <svg
-            className="w-4 h-4 text-gray-400 dark:text-gray-500 opacity-60 group-hover:opacity-100 group-hover:scale-110 group-hover:text-blue-500 dark:group-hover:text-blue-400 transition-all duration-300 ease-out animate-pulse group-hover:animate-bounce"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M19 14l-7 7m0 0l-7-7m7 7V3"
-            />
-          </svg>
+      <details className="mx-4 mb-4 rounded-lg border bg-background px-3 sm:mx-7">
+        <summary className="min-h-11 cursor-pointer rounded-md py-3 text-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          AI writing tools
+        </summary>
+        <div className="flex flex-wrap gap-2 pb-3">
+          <TranslateDocument doc={doc} editor={editor} />
+          <Summarize editor={editor} />
+          <Composer editor={editor} />
+          <QuestionGenerator editor={editor} />
         </div>
-
-        {/* Action buttons - appear when hovering on this area */}
-        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 z-20 opacity-0 group-hover:opacity-100 translate-y-[-10px] group-hover:translate-y-0 transition-all duration-300 ease-out pointer-events-none group-hover:pointer-events-auto">
-          <div className="rounded-xl px-4 py-3">
-            <div className="flex flex-wrap gap-2">
-              <TranslateDocument doc={doc} editor={editor} />
-              <Summarize editor={editor} />
-              <Composer editor={editor} />
-              <QuestionGenerator editor={editor} />
-            </div>
-          </div>
-        </div>
-      </div>
+      </details>
 
       {/* Editor with top margin to create space */}
       <div className="mt-12">

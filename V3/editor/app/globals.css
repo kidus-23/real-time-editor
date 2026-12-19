@@ -288,149 +288,37 @@
   z-index: 9999 !important;
 }
 
-/* BlockNote Slash Command Menu Styling */
-.bn-suggestion-menu,
-[data-suggestion-menu],
-.bn-menu {
+/* Keep the editor's command list independent from app select menus. */
+.bn-suggestion-menu {
+  width: min(21rem, calc(100vw - 1.5rem));
+  max-height: min(22rem, 44dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
   background: var(--popover) !important;
   border: 1px solid var(--border) !important;
-  border-radius: 8px !important;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(147, 197, 253, 0.08) !important;
-  backdrop-filter: blur(8px) !important;
-  z-index: 1000 !important;
-  padding: 4px !important;
-  max-height: 200px !important;
-  overflow-y: auto !important;
-  min-width: 200px !important;
-  max-width: 280px !important;
-  scroll-behavior: smooth !important;
+  color: var(--popover-foreground) !important;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px -12px rgb(0 0 0 / 38%);
+  padding: 5px;
 }
 
-.bn-suggestion-menu-item,
-[data-suggestion-menu-item],
-.bn-menu-item,
-[role="option"] {
-  padding: 8px 12px !important;
-  margin: 2px !important;
-  border-radius: 6px !important;
-  cursor: pointer !important;
-  transition: all 0.12s ease-in-out !important;
-  color: #374151 !important;
-  display: flex !important;
-  align-items: center !important;
-  font-size: 13px !important;
-  position: relative !important;
-  outline: none !important;
+.bn-suggestion-menu [role="option"] {
+  min-height: 44px;
+  padding: 5px 8px;
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.dark .bn-suggestion-menu-item,
-.dark [data-suggestion-menu-item],
-.dark .bn-menu-item,
-.dark [role="option"] {
-  color: #f3f4f6 !important;
+.bn-suggestion-menu [data-position="left"] {
+  border-radius: 5px;
+  background: var(--secondary);
+  padding: 6px;
 }
 
-.bn-suggestion-menu-item:hover,
-[data-suggestion-menu-item]:hover,
-.bn-menu-item:hover,
-[role="option"]:hover {
-  background: var(--secondary) !important;
-}
-
-.dark .bn-suggestion-menu-item:hover,
-.dark [data-suggestion-menu-item]:hover,
-.dark .bn-menu-item:hover,
-.dark [role="option"]:hover {
-  background: var(--secondary) !important;
-}
-
-.bn-suggestion-menu-item[data-selected="true"],
-.bn-suggestion-menu-item:focus,
-.bn-suggestion-menu-item.selected,
-[data-suggestion-menu-item][data-selected="true"],
-[data-suggestion-menu-item]:focus,
-[data-suggestion-menu-item].selected,
-.bn-menu-item[data-selected="true"],
-.bn-menu-item:focus,
-.bn-menu-item.selected,
-[role="option"][aria-selected="true"],
-[role="option"]:focus,
-[role="option"].selected {
+.bn-suggestion-menu [role="option"][aria-selected="true"] {
   background: var(--accent) !important;
   color: var(--accent-foreground) !important;
-}
-
-.bn-suggestion-menu-item .bn-suggestion-menu-item-icon {
-  margin-right: 10px !important;
-  font-size: 14px !important;
-  width: 16px !important;
-  height: 16px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  flex-shrink: 0 !important;
-}
-
-.bn-suggestion-menu-item .bn-suggestion-menu-item-title {
-  font-weight: 500 !important;
-  margin-bottom: 1px !important;
-  font-size: 13px !important;
-}
-
-.bn-suggestion-menu-item .bn-suggestion-menu-item-description {
-  font-size: 11px !important;
-  opacity: 0.65 !important;
-  margin-top: 1px !important;
-}
-
-.bn-suggestion-menu-item[data-selected="true"] .bn-suggestion-menu-item-description,
-.bn-suggestion-menu-item:focus .bn-suggestion-menu-item-description {
-  opacity: 0.85 !important;
-}
-
-.bn-suggestion-menu-wrapper {
-  z-index: 1000 !important;
-  position: relative !important;
-}
-
-/* Ensure keyboard navigation works */
-.bn-suggestion-menu-item:focus-visible {
-  outline: 2px solid #60a5fa !important;
-  outline-offset: 1px !important;
-}
-
-/* Add smooth scrolling for keyboard navigation */
-.bn-suggestion-menu,
-[data-suggestion-menu],
-.bn-menu {
-  scroll-behavior: smooth !important;
-}
-
-/* Prevent page jumping when using arrow keys in slash command menu */
-.bn-suggestion-menu:focus-within,
-[data-suggestion-menu]:focus-within,
-.bn-menu:focus-within {
-  overflow: auto !important;
-  scroll-behavior: smooth !important;
-}
-
-/* Prevent default arrow key behavior that causes page scroll */
-.bn-suggestion-menu-item,
-[data-suggestion-menu-item],
-.bn-menu-item,
-[role="option"] {
-  scroll-margin: 0 !important;
-  scroll-margin-top: 4px !important;
-  scroll-margin-bottom: 4px !important;
-}
-
-/* Ensure the menu stays in place and doesn't cause page jumping */
-.bn-suggestion-menu,
-[data-suggestion-menu],
-.bn-menu {
-  position: absolute !important;
-  will-change: scroll-position !important;
-  contain: layout !important;
 }
 
 @layer utilities {

@@ -5,12 +5,12 @@ import Breadcrumbs from "./Breadcrumbs";
 import { useTheme } from "next-themes";
 import { Button } from "./ui/button";
 import { MoonIcon, SunIcon } from "lucide-react";
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useState, Suspense, type ReactNode } from "react";
 import { useTranslation } from "@/hooks/useTranslation";
 import { NotificationInbox } from "./NotificationInbox";
-import Image from "next/image";
+import KenMark from "./KenMark";
 
-function Header({ className = '' }: { className?: string }) {
+function Header({ chat }: { chat?: ReactNode }) {
     const { resolvedTheme, setTheme } = useTheme();
     const dark = resolvedTheme === "dark";
     const [mounted, setMounted] = useState(false);
@@ -21,37 +21,14 @@ function Header({ className = '' }: { className?: string }) {
     }, []);
 
     return (
-        <header className={`sticky top-0 z-40 flex h-[69px] items-center justify-between gap-2 border-b bg-card px-3 sm:px-6 ${className}`}>
-            <div className="hidden h-9 md:block">
-                {mounted && dark ? (
-                    <Image 
-                        src="/kenlogodark.png" 
-                        alt="Ken Logo" 
-                        width={36} 
-                        height={36} 
-                        className="h-full w-auto" 
-                        quality={100}
-                        priority
-                        unoptimized
-                    />
-                ) : (
-                    <Image 
-                        src="/kenlogo.png" 
-                        alt="Ken Logo" 
-                        width={36} 
-                        height={36} 
-                        className="h-full w-auto" 
-                        quality={100}
-                        priority
-                        unoptimized
-                    />
-                )}
+        <header className="sticky top-0 z-40 flex h-[69px] items-center gap-2 border-b bg-card pe-2 ps-14 md:gap-0 md:ps-0 md:pe-4">
+            <div className="flex shrink-0 items-center max-[359px]:[&_a>span:last-child]:hidden md:w-64 md:self-stretch md:border-e md:px-5">
+                <KenMark />
             </div>
+            <div className="hidden min-w-0 flex-1 px-5 md:block"><Breadcrumbs /></div>
 
-            {/* Breadcrumbs */}
-            <div className="min-w-0 max-md:ms-11"><Breadcrumbs /></div>
-
-            <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+            <div className="ms-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+                {chat}
                 {mounted && (
                     <Button
                         variant="ghost"
@@ -65,10 +42,10 @@ function Header({ className = '' }: { className?: string }) {
                 )}
 
                 <Show when="signed-in" fallback={<SignInButton />}>
-                    <Suspense fallback={<div className="w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 animate-pulse" />}>
+                    <Suspense fallback={<div className="size-11" />}>
                         <NotificationInbox />
                     </Suspense>
-                    <div className="hover-scale transition-transform duration-200">
+                    <div className="grid size-11 place-items-center">
                         <UserButton />
                     </div>
                 </Show>
