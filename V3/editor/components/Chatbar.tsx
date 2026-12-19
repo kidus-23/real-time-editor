@@ -20,6 +20,7 @@ import {
   Sheet,
   SheetContent,
   SheetTitle,
+  SheetTrigger,
   SheetClose,
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -416,39 +417,38 @@ function Chatbar({ className = "" }: { className?: string }) {
 
   return (
     <>
-      <div
-        className={`fixed bottom-6 right-6 z-50 transition-all duration-300 ${className}`}
-      >
-        <Button
-          onClick={() => setIsOpen(true)}
-          className="relative h-12 w-12 rounded-full bg-primary shadow-lg hover:shadow-primary/25 transition-all duration-300"
+      <Sheet open={isOpen} onOpenChange={setIsOpen}>
+        <SheetTrigger asChild>
+         <Button
+          aria-label={t("chatbar.title")}
+          variant="outline"
+          className={cn("fixed bottom-5 end-4 z-40 size-12 rounded-full border bg-card p-0 shadow-md hover:bg-accent sm:bottom-12 sm:end-6", className)}
         >
           <MessagesSquare className="h-5 w-5" />
           {unreadCount > 0 && (
             <Badge
               variant="destructive"
-              className="absolute -top-1 -right-1 h-5 min-w-5 flex items-center justify-center p-0 px-1"
+              className="absolute -end-1 -top-1 grid h-5 min-w-5 place-items-center px-1"
             >
               {unreadCount > 99 ? "99+" : unreadCount}
             </Badge>
           )}
-        </Button>
-      </div>
-
-      <Sheet open={isOpen} onOpenChange={setIsOpen}>
+         </Button>
+        </SheetTrigger>
         <SheetContent
           side="right"
-          className="w-[400px] sm:w-[540px] p-0 flex flex-col h-full bg-white dark:bg-[#0f0f0f] border-l border-gray-200 dark:border-gray-800"
+          showCloseButton={false}
+          className="h-[100dvh] w-full gap-0 bg-card p-0 sm:max-w-[480px]"
         >
           <Tabs
             defaultValue="chat"
-            className="flex flex-col h-full overflow-hidden"
+            className="flex h-full min-h-0 flex-col overflow-hidden"
             onValueChange={(value) =>
               setActiveTab(value as "chat" | "teamchat")
             }
           >
             {/* Fixed Header */}
-            <div className="shrink-0 border-b border-gray-200 dark:border-gray-700 sticky top-0 z-10 bg-white dark:bg-[#0f0f0f]">
+            <div className="sticky top-0 z-10 shrink-0 border-b bg-card">
               <div className="px-4 py-2 flex items-center justify-between">
                 <SheetTitle className="flex items-center gap-2 text-sm">
                   <Bot className="h-4 w-4" />
@@ -458,23 +458,23 @@ function Chatbar({ className = "" }: { className?: string }) {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8"
-                    onClick={() => setShowAPIKeySettings(true)}
-                    title="API Key Settings"
+                     onClick={() => setShowAPIKeySettings(true)}
+                     title="API Key Settings"
+                     aria-label={t("apiKeys.title")}
                   >
                     <Settings className="h-4 w-4" />
                   </Button>
                   <SheetClose asChild>
-                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                     <Button variant="ghost" size="icon" aria-label="Close chat">
                       <X className="h-4 w-4" />
                     </Button>
                   </SheetClose>
                 </div>
               </div>
-              <TabsList className="w-full justify-start rounded-none border-0 bg-transparent p-0 bg-white dark:bg-[#0f0f0f]">
+              <TabsList className="h-auto w-full justify-start gap-1 rounded-none border-0 bg-card px-4 pb-3">
                 <TabsTrigger
                   value="chat"
-                  className="flex-1 rounded-none border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent hover:bg-gray-100/50 dark:hover:bg-gray-800/30 transition-colors"
+                  className="min-h-11 flex-1 hover:bg-secondary data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"
                 >
                   <MessagesSquare className="h-4 w-4 mr-2" />
                   {t("chatbar.tabs.chat")}
@@ -482,7 +482,7 @@ function Chatbar({ className = "" }: { className?: string }) {
                 {showTeamChat && (
                   <TabsTrigger
                     value="teamchat"
-                    className="flex-1 rounded-none border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent hover:bg-gray-100/50 dark:hover:bg-gray-800/30 transition-colors relative"
+                    className="relative min-h-11 flex-1 hover:bg-secondary data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"
                   >
                     <Users className="h-4 w-4 mr-2" />
                     {t("chatbar.tabs.teamChat")}
@@ -502,10 +502,10 @@ function Chatbar({ className = "" }: { className?: string }) {
             {/* Chat Tab */}
             <TabsContent
               value="chat"
-              className="flex-1 flex flex-col mt-0 data-[state=active]:flex overflow-x-auto"
+              className="mt-0 min-h-0 flex-1 flex-col overflow-hidden data-[state=active]:flex"
             >
               {/* Scrollable chat area */}
-              <div ref={chatScrollRef} className="flex-1 px-4 overflow-y-auto">
+              <div ref={chatScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background px-4">
                 <div className="space-y-4 py-4">
                   {messages.map((message, i) => (
                     <div
@@ -515,10 +515,10 @@ function Chatbar({ className = "" }: { className?: string }) {
                         message.role === "user" ? "items-end" : "items-start"
                       )}
                     >
-                      <div className="relative group">
+                      <div className="group relative max-w-full">
                         <div
                           className={cn(
-                            "rounded-lg px-3 py-2 w-fit",
+                            "w-fit max-w-full rounded-lg px-3 py-2 [overflow-wrap:anywhere]",
                             message.role === "user"
                               ? "bg-primary text-primary-foreground"
                               : "bg-muted"
@@ -528,7 +528,7 @@ function Chatbar({ className = "" }: { className?: string }) {
                             message.content
                           ) : (
                             <>
-                              <div className="relative pb-8 max-w-[90%] break-words">
+                               <div className="relative max-w-full break-words pb-11">
                                 <ReactMarkdown
                                   components={{
                                     code: ({
@@ -577,11 +577,11 @@ function Chatbar({ className = "" }: { className?: string }) {
                                 >
                                   {message.content}
                                 </ReactMarkdown>
-                                <div className="absolute right-2 bottom-0 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                                <div className="absolute bottom-0 end-1">
                                   <Button
                                     size="icon"
                                     variant="ghost"
-                                    className="h-8 w-8 bg-background/90 backdrop-blur"
+                                    className="bg-card"
                                     onClick={() => {
                                       navigator.clipboard.writeText(
                                         message.content
@@ -626,7 +626,7 @@ function Chatbar({ className = "" }: { className?: string }) {
               </div>
 
               {/* Fixed Footer */}
-              <div className="shrink-0 border-t border-gray-200 dark:border-gray-700 p-4 space-y-4 bg-white dark:bg-[#0f0f0f] z-10">
+              <div className="z-10 shrink-0 space-y-4 border-t bg-card p-4">
                 {isDocumentPage && (
                   <div className="flex items-center space-x-2">
                     <Switch
@@ -653,18 +653,19 @@ function Chatbar({ className = "" }: { className?: string }) {
                       : t("chatbar.placeholders.chat")
                   }
                   disabled={isLoading}
-                  className="min-h-[80px] max-h-[160px] resize-none bg-white dark:bg-[#0f0f0f] border border-gray-200 dark:border-gray-700 rounded-lg focus:border-primary/50 transition-all"
+                  aria-label={t("chatbar.placeholders.chat")}
+                  className="min-h-[80px] max-h-[160px] resize-none bg-background"
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       handleSubmit(e);
                     }
                   }}
                 />
 
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <Select value={activeModel} onValueChange={setActiveModel}>
-                    <SelectTrigger className="w-[200px] h-8 text-xs bg-white dark:bg-[#0f0f0f] border border-gray-200 dark:border-gray-700 rounded-lg">
+                    <SelectTrigger aria-label="AI model" className="min-h-11 w-full max-w-[200px] bg-background text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -695,11 +696,11 @@ function Chatbar({ className = "" }: { className?: string }) {
                   </Select>
 
                   <Button
-                    type="submit"
-                    onClick={handleSubmit}
-                    disabled={isLoading}
-                    size="sm"
-                    className="h-8 hover-scale rounded-xl"
+                     type="button"
+                     onClick={handleSubmit}
+                     disabled={isLoading || !input.trim()}
+                     size="icon"
+                     aria-label="Send message"
                   >
                     {isLoading ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -715,12 +716,12 @@ function Chatbar({ className = "" }: { className?: string }) {
             {showTeamChat && (
               <TabsContent
                 value="teamchat"
-                className="flex-1 flex flex-col mt-0 data-[state=active]:flex overflow-hidden"
+                 className="mt-0 min-h-0 flex-1 flex-col overflow-hidden data-[state=active]:flex"
               >
                 {/* Scrollable team chat area */}
                 <div
                   ref={teamScrollRef}
-                  className="flex-1 px-4 overflow-y-auto"
+                   className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background px-4"
                 >
                   <div className="space-y-4 py-4">
                     {teamMessages.map((message) => (
@@ -755,12 +756,12 @@ function Chatbar({ className = "" }: { className?: string }) {
                           )}
                         </div>
                         <div
-                          className={cn(
-                            "rounded-xl px-4 py-3 max-w-[80%] transition-all duration-200",
+                           className={cn(
+                            "max-w-full rounded-lg px-4 py-3 [overflow-wrap:anywhere]",
                             message.userId ===
                               user?.emailAddresses[0].emailAddress
-                              ? "bg-primary text-primary-foreground shadow-md hover-lift"
-                              : "bg-gray-50 dark:bg-[#1a1a1a] border border-gray-200 dark:border-gray-700"
+                              ? "bg-primary text-primary-foreground"
+                              : "border bg-secondary"
                           )}
                         >
                           {message.content}
@@ -781,7 +782,7 @@ function Chatbar({ className = "" }: { className?: string }) {
                 </div>
 
                 {/* Fixed Footer for Team Chat */}
-                <div className="shrink-0 border-t border-gray-200 dark:border-gray-700 p-4 bg-white dark:bg-[#0f0f0f] z-10">
+                <div className="z-10 shrink-0 border-t bg-card p-4">
                   <form
                     onSubmit={handleTeamChatSubmit}
                     className="flex items-center gap-2"
@@ -790,9 +791,10 @@ function Chatbar({ className = "" }: { className?: string }) {
                       value={teamChatInput}
                       onChange={(e) => setTeamChatInput(e.target.value)}
                       placeholder={t("chatbar.placeholders.teamChat")}
-                      className="min-h-[60px] max-h-[120px] resize-none bg-white dark:bg-[#0f0f0f] border border-gray-200 dark:border-gray-700 rounded-lg focus:border-primary/50 transition-all"
+                      aria-label={t("chatbar.placeholders.teamChat")}
+                      className="min-h-[60px] max-h-[120px] resize-none bg-background"
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
+                        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                           e.preventDefault();
                           handleTeamChatSubmit(e);
                         }
@@ -801,7 +803,8 @@ function Chatbar({ className = "" }: { className?: string }) {
                     <Button
                       type="submit"
                       size="icon"
-                      className="h-10 w-10 shrink-0 hover-scale rounded-xl"
+                      disabled={!teamChatInput.trim()}
+                      aria-label="Send to team chat"
                     >
                       <Send className="h-4 w-4" />
                     </Button>

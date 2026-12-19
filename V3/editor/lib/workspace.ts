@@ -2,6 +2,7 @@ export type Draft = {
   id: string;
   title: string;
   content: string;
+  tags?: string[];
   shared: boolean;
   opened: number;
 };
@@ -17,6 +18,7 @@ export function findDrafts(drafts: Draft[], query: string) {
     if (phrase) {
       for (const term of terms) {
         if (title.includes(term)) score += 10;
+        else if (draft.tags?.some(tag => tag.toLowerCase().includes(term))) score += 4;
         const index = body.indexOf(term);
         if (index !== -1) {
           position = Math.min(position, index);

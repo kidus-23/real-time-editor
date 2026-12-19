@@ -1,6 +1,9 @@
-import { redirect } from 'next/navigation'
+import { auth } from "@clerk/nextjs/server";
+import { redirect } from "next/navigation";
+import { DocumentsPage } from "@/components/HomePage";
 
-export default function DocPage() {
-  // Redirect to home page if accessing /doc without an ID
-  redirect('/')
+export default async function DocPage() {
+  const { userId } = await auth();
+  if (!userId) redirect("/");
+  return <DocumentsPage />;
 }

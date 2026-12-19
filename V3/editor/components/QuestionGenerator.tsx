@@ -234,7 +234,7 @@ function QuestionGenerator({ editor }: QuestionGeneratorProps) {
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
             <Button asChild variant="outline" className="hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black">
-        <DialogTrigger>
+         <DialogTrigger data-writing-action="questions">
           <HelpCircleIcon />
           {t("editor.questionGenerator.button")}
         </DialogTrigger>

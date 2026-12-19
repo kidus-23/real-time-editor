@@ -8,10 +8,11 @@ import { MoonIcon, SunIcon } from "lucide-react";
 import { useEffect, useState, Suspense } from "react";
 import { useTranslation } from "@/hooks/useTranslation";
 import { NotificationInbox } from "./NotificationInbox";
-import Image from "next/image";
+import KenMark from "./KenMark";
 
-function Header({ className = '' }: { className?: string }) {
-    const { theme, setTheme } = useTheme();
+function Header() {
+    const { resolvedTheme, setTheme } = useTheme();
+    const dark = resolvedTheme === "dark";
     const [mounted, setMounted] = useState(false);
     const { t } = useTranslation();
 
@@ -20,59 +21,35 @@ function Header({ className = '' }: { className?: string }) {
     }, []);
 
     return (
-        <div className={`bg-white dark:bg-[#0f0f0f] border-b border-gray-200 dark:border-gray-800 sticky top-0 z-50 flex items-center justify-between px-6 py-4 transition-all duration-300 ${className}`}>
-            <div className="hidden h-9 md:block">
-                {mounted && theme === 'dark' ? (
-                    <Image 
-                        src="/kenlogodark.png" 
-                        alt="Ken Logo" 
-                        width={36} 
-                        height={36} 
-                        className="h-full w-auto" 
-                        quality={100}
-                        priority
-                        unoptimized
-                    />
-                ) : (
-                    <Image 
-                        src="/kenlogo.png" 
-                        alt="Ken Logo" 
-                        width={36} 
-                        height={36} 
-                        className="h-full w-auto" 
-                        quality={100}
-                        priority
-                        unoptimized
-                    />
-                )}
+        <header className="sticky top-0 z-40 flex h-[69px] items-start gap-2 border-b bg-card pe-2 ps-14 md:items-center md:gap-0 md:ps-0 md:pe-4">
+            <div className="flex shrink-0 items-center md:w-64 md:self-stretch md:border-e md:px-5">
+                <KenMark />
             </div>
+            <div className="absolute inset-x-3 bottom-1 flex min-w-0 justify-center [&>nav]:min-w-0 md:inset-x-1/4 md:bottom-auto"><Breadcrumbs /></div>
 
-            {/* Breadcrumbs */}
-            <div className="min-w-0 max-md:ms-8"><Breadcrumbs /></div>
-
-            <div className="flex items-center gap-4">
+            <div className="ms-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
                 {mounted && (
                     <Button
                         variant="ghost"
-                        className="rounded-full w-10 h-10 p-0 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-200"
-                        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                        title={theme === 'dark' ? t("header.theme.light") : t("header.theme.dark")}
-                        aria-label={theme === 'dark' ? t("header.theme.light") : t("header.theme.dark")}
+                        className="size-11 rounded-md p-0 text-foreground hover:bg-secondary"
+                         onClick={() => setTheme(dark ? "light" : "dark")}
+                         title={t(dark ? "header.theme.light" : "header.theme.dark")}
+                         aria-label={t(dark ? "header.theme.light" : "header.theme.dark")}
                     >
-                        {theme === 'dark' ? <SunIcon size={16} className="text-yellow-400" /> : <MoonIcon size={16} className="text-indigo-600" />}
+                        {dark ? <SunIcon size={17} /> : <MoonIcon size={17} />}
                     </Button>
                 )}
 
                 <Show when="signed-in" fallback={<SignInButton />}>
-                    <Suspense fallback={<div className="w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 animate-pulse" />}>
+                    <Suspense fallback={<div className="size-11" />}>
                         <NotificationInbox />
                     </Suspense>
-                    <div className="hover-scale transition-transform duration-200">
+                    <div className="grid size-11 place-items-center">
                         <UserButton />
                     </div>
                 </Show>
             </div>
-        </div>
+        </header>
     )
 }
 

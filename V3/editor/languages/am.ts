@@ -304,7 +304,7 @@ const am = {
     },
     apiKeys: {
         title: "API ቁልፍ ቅንብሮች",
-        description: "የራስዎን API ቁልፎች በማዋቀር የ AI ባህርያትን ይጠቀሙ። ቁልፎችዎ በአካባቢያዊ ሁኔታ የተከማቹ ናቸው እና ወደ አገልግሎቶችን አይላኩም።",
+        description: "የ AI ባህሪያትን ለመጠቀም የራስዎን API ቁልፎች ያክሉ። Ken ቁልፎቹን በዚህ አሳሽ ውስጥ ያስቀምጣል፣ ከ AI ጥያቄዎች ጋርም የሚፈለገውን ቁልፍ ይልካል።",
         openrouter: "OpenRouter",
         gemini: "Google Gemini",
         cloudflare: "Cloudflare AI",
