@@ -17,7 +17,7 @@
 		"wrangler": "^4.162.0"
 	},
 	"dependencies": {
-		"hono": "^4.13.18",
+		"hono": "^4.13.26",
 		"openai": "^5.23.0"
 	},
 	"overrides": {
